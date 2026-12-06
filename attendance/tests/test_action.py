@@ -1,0 +1,100 @@
+from datetime import datetime
+from uuid import uuid4
+
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import User
+from attendance.models import Attendance, AttendanceDraft
+from projects.models import Project, ProjectAssignment
+
+
+def local_datetime(year, month, day, hour, minute=0):
+    value = datetime(year, month, day, hour, minute)
+    return timezone.make_aware(value, timezone.get_current_timezone())
+
+
+class AttendanceActionTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="intern@example.com",
+            password="a-strong-test-password",
+            full_name="テスト利用者",
+        )
+        self.project = Project.objects.create(
+            name="PJ1", hourly_wage=1000, active=True, available_to_all=False
+        )
+        ProjectAssignment.objects.create(user=self.user, project=self.project)
+        self.url = reverse("attendance_form")
+
+    def attendance_payload(self, *, start="2026-07-30T10:00", end="2026-07-30T11:00"):
+        return {
+            "action": "submit",
+            "project": str(self.project.pk),
+            "content": "作業",
+            "start_at": start,
+            "end_at": end,
+            "submission_key": str(uuid4()),
+        }
+
+    def test_attendance_page_requires_login(self):
+        response = self.client.get(self.url)
+
+        self.assertRedirects(response, f"/login/?next={self.url}", fetch_redirect_response=False)
+
+    def test_unassigned_project_is_rejected_server_side(self):
+        other_project = Project.objects.create(
+            name="PJ2", hourly_wage=2000, active=True, available_to_all=False
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            self.url,
+            {
+                **self.attendance_payload(),
+                "project": str(other_project.pk),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors["project"])
+        self.assertEqual(Attendance.objects.count(), 0)
+
+    def test_draft_save_and_load_do_not_store_or_return_password(self):
+        self.client.force_login(self.user)
+        payload = self.attendance_payload()
+        payload.update(action="save_draft", password="secret-from-old-form")
+
+        response = self.client.post(self.url, payload, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        draft = AttendanceDraft.objects.get(user=self.user)
+        self.assertEqual(draft.project, self.project)
+        self.assertEqual(draft.content, "作業")
+        self.assertNotIn("password", {field.name for field in AttendanceDraft._meta.fields})
+        self.assertNotContains(response, "secret-from-old-form")
+
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["form"].initial["project"], self.project.pk)
+        self.assertNotContains(response, "secret-from-old-form")
+
+    def test_overlapping_submission_is_rejected_and_adjacent_time_is_accepted(self):
+        self.client.force_login(self.user)
+        first = self.attendance_payload()
+        response = self.client.post(self.url, first)
+        self.assertRedirects(response, reverse("attendance_history"), fetch_redirect_response=False)
+        self.assertEqual(Attendance.objects.count(), 1)
+
+        overlapping = self.attendance_payload(start="2026-07-30T10:30", end="2026-07-30T11:30")
+        response = self.client.post(self.url, overlapping)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "時間が重複")
+        self.assertEqual(Attendance.objects.count(), 1)
+
+        adjacent = self.attendance_payload(start="2026-07-30T11:00", end="2026-07-30T12:00")
+        response = self.client.post(self.url, adjacent)
+        self.assertRedirects(response, reverse("attendance_history"), fetch_redirect_response=False)
+        self.assertEqual(Attendance.objects.count(), 2)
+

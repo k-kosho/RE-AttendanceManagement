@@ -1,0 +1,5 @@
+{% load static %}<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}勤怠管理{% endblock %}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head>
+<body><header class="site-header"><a class="brand" href="{% url 'home' %}">勤怠管理</a>{% if request.user.is_authenticated %}<nav>{% if request.user.can_use_attendance %}<a href="{% url 'attendance_form' %}">勤怠入力</a><a href="{% url 'attendance_history' %}">履歴</a><a href="{% url 'monthly_summary' %}">実績</a><a href="{% url 'invoice_list' %}">請求書</a>{% endif %}{% if request.user.is_admin %}<a href="{% url 'management_dashboard' %}">管理</a>{% endif %}</nav><form method="post" action="{% url 'logout' %}" class="logout">{% csrf_token %}<button class="link-button">ログアウト</button></form>{% endif %}</header>
+<main class="container">{% if messages %}<div class="messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% block content %}{% endblock %}</main>
+<footer>勤怠管理システム</footer></body></html>
