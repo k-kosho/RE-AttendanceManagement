@@ -175,69 +175,37 @@ docker compose logs -f web
 | `http://localhost:8000/management/` | 管理ダッシュボードが開く |
 | `http://localhost:8000/management/db/` | Django管理画面が開く |
 
-Windowsブラウザーで`localhost:8000`がタイムアウトする場合は、WSLのポート転送が働いていない可能性があります。まずWSL Ubuntu内で`curl -i http://127.0.0.1:8000/health/`を実行し、`ok`が返ることを確認します。次にWSLのIPを取得します。
-
-```sh
-hostname -I | awk '{print $1}'
-```
-
-表示されたIP（例: `192.168.40.3`）を`.env`の`DJANGO_ALLOWED_HOSTS`と`CSRF_TRUSTED_ORIGINS`へ追加します。例えば次のように設定します。
-
-```dotenv
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.40.3
-CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://192.168.40.3:8000
-```
-
-IPはWSL再起動後に変わることがあるため、現在の値を使ってください。Composeの設定変更を反映し、WSL IPでヘルスチェックを開きます。
-
-```sh
-docker compose up -d --build
-```
-
-WSL IPでもタイムアウトする場合、WindowsのHyper-VファイアウォールがWSLへの受信接続を遮断している可能性があります。管理者として起動したWindows PowerShellで、開発用のTCP 8000番だけをWSLに許可します。[MicrosoftのHyper-Vファイアウォール手順](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/hyper-v-firewall)
-
-```powershell
-New-NetFirewallHyperVRule -Name AttendanceManagementWSL8000 -DisplayName "Attendance Management local development" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8000
-```
-
-この規則はWSL宛てのTCP 8000番への受信を許可します。ローカル確認後に削除する場合は、管理者PowerShellで次を実行します。
-
-```powershell
-Remove-NetFirewallHyperVRule -Name AttendanceManagementWSL8000
-```
-
-ブラウザーで`http://192.168.40.3:8000/health/`を開きます。`192.168.40.3`は例なので、取得したIPに置き換えてください。
-
 #### Snap版DockerのWebポートがWindowsから届かない場合
 
-WSL内でWebが応答していても、Snap版Dockerの公開ポートがWindowsブラウザーから届かない環境があります。Python環境が既にある場合は、WebをWSL上で直接起動するとWSLのlocalhost転送を使えます。この方法はローカルSQLiteを使い、Compose側PostgreSQLのデータとは別になります。
+Snap版Dockerの公開ポートがWindowsブラウザーから届かないWSL環境では、WSL上でDjangoを直接起動します。この方法はローカルSQLiteを使うため、Compose PostgreSQLのデータとは別のテスト用DBになります。Composeのコンテナを止める必要はなく、Windowsのファイアウォール設定も不要です。
 
-| 実行するコマンド／設定 | 何をするか |
-|---|---|
-| `docker compose down` | DockerのWeb/DBコンテナを停止。`-v`を付けなければComposeのDBデータは削除しない |
-| `.env`で`DATABASE_URL=`を空欄にする | DjangoをローカルSQLiteへ接続させる |
-| `.env`で`DJANGO_DEBUG=true`、`DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1`にする | HTTPのローカル開発サーバーとローカルホスト名を許可 |
-| `. .venv/bin/activate` | 仮想環境を有効化し、プロジェクト依存パッケージを使う |
-| `python manage.py migrate` | SQLiteにテーブルを作成 |
-| `python manage.py bootstrap_admin ...` | SQLite用の管理者アカウントを作成 |
-| `python manage.py runserver 127.0.0.1:8000` | WSL上でWebを起動し、localhost経由でWindowsからの接続を受ける |
-
-同じターミナルで次を実行します。`.env`の設定はホスト側のDjangoにも読み込ませるため、`source`しています。
+`.venv`がない場合だけ、Ubuntu側にPython仮想環境とWeasyPrint用ライブラリを入れます。
 
 ```sh
-docker compose down
-set -a
-source .env
-set +a
-. .venv/bin/activate
-python manage.py migrate
-python manage.py bootstrap_admin admin@example.com --name '管理者'
-python manage.py runserver 127.0.0.1:8000
+sudo apt-get update
+sudo apt-get install python3-venv build-essential libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info fonts-noto-cjk
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
-管理者作成後に同じコマンドを再実行する場合は、既存アカウントのパスワードは変更されません。ブラウザーで`http://localhost:8000/health/`を確認します。終了は`Ctrl+C`です。Docker構成へ戻す場合は、`.env`の`DJANGO_DEBUG`とDB設定をCompose用に戻し、`docker compose up --build`を実行します。
+次のコマンドでSQLiteのマイグレーションと管理者作成を行い、ポート8001でWebを起動します。
 
-利用者画面も確認する場合は、管理画面で勤怠利用可能なテストユーザーと、全員公開またはそのユーザーに割り当てたPJを登録します。`http://localhost:8000/login/`からテストユーザーで入り、勤怠入力、履歴、月次実績を確認します。ローカル確認には実データや本物の銀行情報を使わないでください。
+```sh
+./scripts/run-local-wsl.sh
+```
+
+このスクリプトは`DATABASE_URL`を空にしてSQLiteを選び、開発用設定で起動します。初期管理者のメールアドレスは`admin@example.com`です。初回は管理者パスワードを対話入力します（入力中は画面に表示されません）。必要なら起動前に`LOCAL_ADMIN_EMAIL`と`LOCAL_ADMIN_NAME`を設定して変更できます。既に同じメールアドレスの管理者がいる場合、パスワードは変更せず、そのままサーバーを起動します。
+
+ブラウザーで以下を確認します。
+
+- `http://localhost:8001/health/` — `ok`が表示される
+- `http://localhost:8001/management/login/` — ローカル管理者でログインする
+- `http://localhost:8001/management/` — 管理ダッシュボードを確認する
+- `http://localhost:8001/management/db/` — ローカルテストユーザーやPJを登録する
+
+終了は起動したターミナルで`Ctrl+C`です。この手順で作成したSQLiteデータは`db.sqlite3`に残り、ComposeのPostgreSQLには影響しません。
+
+利用者画面も確認する場合は、管理画面で勤怠利用可能なテストユーザーと、全員公開またはそのユーザーに割り当てたPJを登録します。WSLからDjangoを直接起動した場合は`http://localhost:8001/login/`からテストユーザーで入り、勤怠入力、履歴、月次実績を確認します。Docker Composeで起動した場合はポート`8000`です。ローカル確認には実データや本物の銀行情報を使わないでください。
 
 ### 6. 停止・再起動する
 
@@ -321,7 +289,7 @@ Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請�
 
 ## 実装状況と残作業
 
-- Djangoへの置き換え用ベースライン実装を追加しました。ローカル起動手順は用意済みですが、Docker Composeでの起動、既存データを使った業務照合、本番クラウドへのデプロイは未確認です。
+- Djangoへの置き換え用ベースライン実装を追加しました。WSL上での直接起動と、Windowsからの`localhost:8001`アクセス（ヘルスチェック、管理ログイン画面、未ログイン時の管理画面リダイレクト）を確認済みです。Snap版Dockerの公開ポートはこのWSL環境からWindowsブラウザーへ到達しなかったため、同環境では上記の直接起動手順を使ってください。既存データを使った業務照合と本番クラウドへのデプロイは未確認です。
 - 現行のSheets請求書テンプレートはリポジトリにないため、PDFの見た目は初期HTMLテンプレートです。既存帳票の再現には通常/インボイス各テンプレートの見本が必要です。
 - Render環境、DNS、SMTP、Slack権限、データ移行用CSVは実環境側で用意が必要です。
 - 本番切替前に実データ照合、権限確認、PDF見た目と金額確認、バックアップ復元手順を確定してください。
