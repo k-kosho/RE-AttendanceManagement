@@ -19,7 +19,8 @@ fi
 # This entry point is for local-only WSL browser access. Keep its database
 # separate from the PostgreSQL container and its deployment configuration.
 export DJANGO_DEBUG=true
-export DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-$($PYTHON -c 'import secrets; print(secrets.token_urlsafe(50))')}"
+# Generate a fresh development-only key for this local server process.
+export DJANGO_SECRET_KEY="$($PYTHON -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())')"
 export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1"
 export CSRF_TRUSTED_ORIGINS="http://localhost:${LOCAL_PORT},http://127.0.0.1:${LOCAL_PORT}"
 export SESSION_COOKIE_SECURE=false

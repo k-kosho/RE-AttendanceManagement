@@ -2,6 +2,7 @@ services:
   web:
     environment:
       DJANGO_DEBUG: "false"
+      EMAIL_REQUIRED: "true"
       SESSION_COOKIE_SECURE: "true"
       SESSION_COOKIE_HTTPONLY: "true"
       SESSION_COOKIE_SAMESITE: Lax

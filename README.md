@@ -117,15 +117,16 @@ docker compose version
 
 | 実行するコマンド／操作 | 何をするか |
 |---|---|
-| `cp .env.example .env` | ローカル用設定ファイルを作成。`.env`はComposeが読み込み、Webコンテナへ環境変数を渡す |
+| `cp .env.example .env`<br>`chmod 600 .env` | ローカル用設定ファイルを作成し、所有者だけが読める権限にする。`.env`はComposeが読み込み、Webコンテナへ環境変数を渡す |
 | `openssl rand -hex 32` | Django署名キー用のランダム値を生成 |
 | `openssl rand -hex 24` | ローカルPostgreSQLのパスワード用のランダム値を生成 |
 | 2つの出力を`.env`の`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`へそれぞれ設定 | 秘密情報をGit管理外の環境ファイルに保存。SlackやSMTPを試さない限り、各トークンは空欄でよい |
 
-`openssl`がなければ`sudo apt-get install openssl`で導入します。値の設定後、`.env`を開発者間で共有したりGitへ追加したりしないでください。
+`openssl`がなければ`sudo apt-get install openssl`で導入します。値の設定後、`.env`を開発者間で共有したりGitへ追加したりしないでください。シークレットの一覧、本番注入、Git除外と漏洩防止の確認は[シークレット管理手順](docs/secret-management.md)を参照してください。
 
 ```sh
 cp .env.example .env
+chmod 600 .env
 openssl rand -hex 32
 openssl rand -hex 24
 ```
@@ -283,10 +284,11 @@ docker compose --env-file .env.staging -p attendance-staging logs -f --tail=100 
 docker compose --env-file .env.staging -p attendance-staging down
 ```
 
-本番サーバーでは`.env`に強いランダム値の`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`、公開ホスト名などを設定します。例:
+本番サーバーではSecret管理サービスから`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`などをCompose起動プロセスへ注入し、公開ホスト名などの内部設定を用意します。Secret値を含む設定ファイルを作る場合はアクセスを制限し、Gitへ登録しません。例:
 
 ```dotenv
 DJANGO_DEBUG=false
+DJANGO_LOG_LEVEL=INFO
 DJANGO_ALLOWED_HOSTS=attendance.example.com,localhost,127.0.0.1
 CSRF_TRUSTED_ORIGINS=https://attendance.example.com
 DOMAIN=attendance.example.com
@@ -294,6 +296,9 @@ PROXY_BIND_ADDRESS=0.0.0.0
 HTTP_PORT=80
 HTTPS_PORT=443
 DB_SSLMODE=disable
+EMAIL_REQUIRED=true
+EMAIL_HOST=smtp.example.invalid
+DEFAULT_FROM_EMAIL=noreply@example.invalid
 ```
 
 `attendance.example.com`は用意したDNS名に、`PROXY_BIND_ADDRESS`は公開方針に合わせて置き換えます。`0.0.0.0`は全IPv4インターフェースで待ち受ける値なので、公開範囲を制限する場合はVPNインターフェースのIPv4アドレスを指定し、ホストファイアウォールも設定します。DNSのA/AAAAレコードをサーバーへ向け、承認した範囲からTCP 80/443を到達可能にするとCaddyがTLS証明書を取得・更新します。CaddyがTLS終端し、DjangoではHTTPS Cookie、HTTPSリダイレクト、HSTSを有効にします。証明書方式、ネットワーク境界、確認コマンドは[リバースプロキシ・HTTPS運用手順](docs/reverse-proxy-tls.md)を参照してください。
@@ -368,11 +373,12 @@ python manage.py import_legacy_csv /secure/path/to/csv
 
 | 変数 | 用途 |
 |---|---|
-| `DJANGO_SECRET_KEY` | Django署名キー。`.env`から設定し、Gitには登録しない |
+| `DJANGO_SECRET_KEY` | Django署名キー。ローカルは`.env`、本番は社内Secret管理から注入し、Gitには登録しない |
+| `DJANGO_LOG_LEVEL` | アプリケーション標準ログのレベル。既定`INFO` |
 | `DJANGO_DEBUG` | 開発時`true`、本番時`false` |
 | `DJANGO_ALLOWED_HOSTS` | 許可するホスト名。本番では明示必須 |
 | `CSRF_TRUSTED_ORIGINS` | CSRF保護で信頼する完全なOrigin |
-| `POSTGRES_PASSWORD` | Compose PostgreSQLの認証情報。`.env`にのみ保存 |
+| `POSTGRES_PASSWORD` | Compose PostgreSQLの認証情報。ローカルは`.env`、本番は社内Secret管理から注入 |
 | `POSTGRES_DB`, `POSTGRES_USER` | PostgreSQLのDB名と接続ユーザー |
 | `DATABASE_URL` | Composeが内部DBホスト名`db`を使ってWebへ渡す接続文字列 |
 | `DB_SSLMODE` | DB TLS設定。単一ホスト内のComposeネットワークでは`prefer`または`disable` |
@@ -385,13 +391,16 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `SECURE_SSL_REDIRECT` | HTTPSへリダイレクト。本番では既定で有効 |
 | `SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, `SECURE_HSTS_PRELOAD` | HSTSの有効期間と適用範囲。本番向けの既定値を設定 |
 | `TAX_PERCENTAGE` | 請求金額の税率。初期値10 |
-| `INVOICE_RECIPIENT_NAME` | 請求書の宛先。初期値「晃商インターン」 |
+| `INVOICE_RECIPIENT_NAME` | 請求書の宛先。初期値「請求先サンプル」 |
 | `SLACK_BOT_TOKEN` | Slack Bot OAuth Token |
 | `BILL_CHANNEL_ID` | 請求書まとめ投稿先チャンネル |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | パスワードリセットメール用SMTP |
+| `EMAIL_REQUIRED` | 本番では`true`。`EMAIL_HOST`未設定時に起動を拒否 |
 | `DEFAULT_FROM_EMAIL` | リセットメールの送信者 |
 
 Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、パスワード再設定メールは送れません。
+
+`.env.example`のシークレット欄は空欄です。本番の値は社内Secret管理から注入し、ログ・操作履歴へ認証情報や利用者メールアドレスを含めない設定にしています。Fail-fast確認や権限の確認方法は[シークレット管理手順](docs/secret-management.md)を参照してください。
 
 ## 実装状況と残作業
 

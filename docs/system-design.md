@@ -349,12 +349,13 @@ erDiagram
 - HTTPSを必須とし、本番はCaddyでTLS終端する。HTTPはHTTPSへ転送する。
 - WebとDBの待受ポートはホストへ公開しない。PostgreSQLはCompose内部専用ネットワークでWebからのみ接続し、CaddyはDBネットワークに参加させない。
 - DjangoはCaddyが設定する`X-Forwarded-Proto`を`SECURE_PROXY_SSL_HEADER`で信頼し、HTTPSリクエストとして扱う。Caddyの前段にプロキシがある場合は、信頼する送信元CIDRを限定する。
-- `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報はアクセス制御された`.env`またはサーバーのSecret管理へ保存する。`.env`はGitへ追加しない。
+- `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報はアクセス制御されたローカル`.env`または社内Secret管理へ保存する。本番はSecret管理からCompose起動プロセスへ注入し、値をGit、イメージ、コマンド履歴へ保存しない。`.env`、鍵、証明書、バックアップ、移行データはGitとDocker build contextから除外する。
+- 本番のDjango Secret KeyとPostgreSQL接続値は起動時に検証し、空欄・不正形式ならFail-fastする。メール送信を必須にする本番構成ではSMTPホストを必須とし、SMTPのユーザー名とパスワードは対で設定する。Slack資格情報はSlack機能利用時に検証する。
 - パスワードはDjango標準のPBKDF2-SHA256ハッシュとパスワード検証機能を利用する。DB、ログ、URL、エラー通知へ平文パスワードを出さない。
 - 利用者用と管理者用のログイン画面は別ルートとするが、認証情報は一つのDjango Userに集約する。認証後に利用者用/管理者用の権限条件を各リクエストで確認する。
 - DjangoのセッションはPostgreSQLに保存し、CookieにはセッションIDのみを含める。`SESSION_COOKIE_SECURE=True`、`SESSION_COOKIE_HTTPONLY=True`、`SESSION_COOKIE_SAMESITE='Lax'`を設定する。
 - DjangoのCSRF保護、セッション保護、出力エスケープを有効にする。全POSTフォームにCSRFトークンを含める。
-- 個人情報、振込先、パスワードリセットURL、Slack Tokenをアプリケーションログへ出さない。
+- 個人情報、振込先、パスワードリセットURL、Slack Tokenをアプリケーションログや操作履歴へ出さない。ログインPOSTデータをDjangoの例外レポートから除外し、例外本文に入力値が含まれる可能性があるため、ログには例外クラスのみ残す。
 - ユーザーの論理削除で勤怠や請求履歴は削除しない。保持期間と完全削除・アーカイブ要件は社内規則に合わせて別途決める。
 - 管理者リスト変更、請求書発行/再発行/回収、ユーザー削除を監査ログ対象にする。
 

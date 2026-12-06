@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+.envrc
+.envrc.*
 .venv/
 __pycache__/
 *.py[cod]
@@ -10,3 +12,25 @@ staticfiles/
 artifacts/
 .pytest_cache/
 migration-data/
+# Local secrets, certificates, and migration/backup material.
+.secrets/
+secrets/
+private/
+private-data/
+backups/
+certs/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*.secrets
+id_rsa
+id_ed25519
+*.sql
+*.dump
+*.backup
+*.bak
+*.log
