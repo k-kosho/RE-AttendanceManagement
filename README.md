@@ -26,6 +26,7 @@ operations/      管理ダッシュボード、請求/Slack運用、操作ログ
 integrations/    Slack Web APIクライアント
 templates/       Django画面とPDF帳票
 static/          CSS
+scripts/verify_weasyprint.py 日本語PDF・改ページ確認用サンプル生成
 compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
 compose.prod.yaml 本番向けDjango/Caddy設定
 deploy/Caddyfile TLS終端・Webへのルーティング
@@ -202,7 +203,7 @@ Snap版Dockerの公開ポートがWindowsブラウザーから届かないWSL環
 
 ```sh
 sudo apt-get update
-sudo apt-get install python3-venv build-essential libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info fonts-noto-cjk
+sudo apt-get install python3-venv build-essential libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 libharfbuzz0b libharfbuzz-subset0 libgdk-pixbuf-2.0-0 fontconfig libffi-dev shared-mime-info fonts-noto-cjk
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
@@ -309,6 +310,30 @@ curl -fsS https://attendance.example.com/health/
 更新時もイメージをビルドし、`migrate --noinput`を実行してから`up -d`します。ログは`docker compose -f compose.yaml -f compose.prod.yaml logs -f --tail=100 proxy web db`、停止は同じ`-f`指定で`down`です。`down -v`はDBとCaddyの永続データを削除するため、本番では使わないでください。
 
 PostgreSQLは内部専用ネットワーク上にあり、外部ポートを公開しません。請求PDFは現在PostgreSQLの`BinaryField`へ保存されるため、`postgres_data`ボリュームに含まれます。名前付きボリュームはバックアップではありません。サーバー外への定期バックアップと復元確認を別途設定してください。
+
+## WeasyPrintと日本語PDFの確認
+
+WebイメージはPythonのタグとmanifest digest、Debian Snapshotの日付、Python依存パッケージの完全固定バージョンを使ってビルドします。Pango、Cairo、GDK-PixBuf、HarfBuzz、fontconfigと`fonts-noto-cjk`を同梱し、ビルド時に`fc-cache`を更新します。PDF生成を再現するための依存は[Dockerfile](Dockerfile)と[requirements.txt](requirements.txt)に記録しています。
+
+イメージをビルドし、WeasyPrintとPangoの依存情報、日本語フォントの認識を確認します。
+
+```sh
+docker compose build web
+docker compose run --rm --no-deps web weasyprint --info
+docker compose run --rm --no-deps web fc-list :lang=ja | grep -m 5 'Noto Sans CJK JP'
+docker compose run --rm --no-deps web fc-match 'Noto Sans CJK JP'
+```
+
+標準請求書と適格請求書の合成サンプルをPDF化します。実在の個人情報や請求データは含みません。スクリプトはNoto Sans CJK JPの認識を確認し、日本語・全角/半角数字・記号、長い明細、テーブル見出しの繰り返し、ページ番号を含む4ページ以上のPDFを生成します。
+
+```sh
+mkdir -p artifacts
+docker compose run -T --rm --no-deps web python scripts/verify_weasyprint.py > artifacts/weasyprint-verification.pdf
+```
+
+出力されたPDFをPDFビューアーで開き、文字が四角（豆腐）になっていないこと、明細が複数ページに続くこと、見出し・余白・ページ番号が崩れていないことを確認します。コマンド出力には実際のページ数とWeasyPrintバージョンが表示されます。
+
+Pythonイメージのdigest、Debian Snapshotの日付、Python依存を更新するときは、3点を同じ変更で更新して再ビルドします。定期的にセキュリティ更新を取り込み、フォント認識とサンプルPDFを再確認してください。正式な通常請求書・インボイス請求書の帳票見本を受領したら、実際の項目・金額・改ページに合わせてCSSを調整します。Chromium/Playwrightはブラウザー本体と更新対象が増えるため初期採用していません。WeasyPrintで正式帳票のCSS再現性や必要な機能を満たせない場合に再評価します。
 
 ## 初期セットアップ
 

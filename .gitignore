@@ -7,5 +7,6 @@ __pycache__/
 *.py[cod]
 *.sqlite3
 staticfiles/
+artifacts/
 .pytest_cache/
 migration-data/

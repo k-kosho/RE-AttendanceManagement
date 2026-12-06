@@ -62,9 +62,9 @@ DBデータとCaddyの証明書情報は名前付きボリュームへ保存す�
 
 ### 2.6 PDF生成ライブラリ
 
-WeasyPrintを採用し、請求書をHTML/CSSテンプレートで実装する。Web画面と同じテンプレート技術を使えるため、帳票専用の描画ロジックを別言語で持たずに済む。PDFの用紙、余白、改ページは印刷用CSSで管理する。WeasyPrintはLinuxではPango等のシステムライブラリを必要とするため、Dockerイメージ内に依存ライブラリと日本語フォントを固定して含める。日本語フォントがないと文字が欠けるため、Noto CJK等の利用可能なフォントを同梱し、生成PDFで文字化けと改ページを確認する。[WeasyPrintインストール要件](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
+WeasyPrint 66.0を採用し、請求書をHTML/CSSテンプレートで実装する。Web画面と同じテンプレート技術を使えるため、帳票専用の描画ロジックを別言語で持たずに済む。PDFの用紙、余白、改ページは印刷用CSSで管理する。Linuxで必要なPango系ライブラリ、Cairo、GDK-PixBuf、HarfBuzzとNoto CJKフォントをDockerイメージへ同梱し、`fc-cache`でフォントキャッシュを生成する。Pythonベースイメージはmanifest digest、DebianパッケージはDebian Snapshotの日付、Pythonパッケージは完全固定バージョンで管理し、同じ依存集合を再ビルドできるようにする。定期更新時には日本語文字と複数ページのサンプルPDFを再生成して確認する。[WeasyPrint 66.0インストール要件](https://doc.courtbouillon.org/weasyprint/v66.0/first_steps.html)
 
-Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー本体とブラウザー更新を運用対象に加える。帳票ではブラウザー操作が不要なため、PangoベースでHTMLからPDFを出力するWeasyPrintを初期選択とする。現行帳票の再現確認でCSS機能の差が問題になる場合に限り、候補を再評価する。
+Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー本体とブラウザー更新を運用対象に加える。帳票ではブラウザー操作が不要なため、PangoベースでHTMLからPDFを出力するWeasyPrintを初期選択とする。正式帳票の見本でCSS機能やレイアウトの再現性が問題になる場合は候補を再評価する。
 
 ### 2.7 技術候補の比較
 
