@@ -16,5 +16,5 @@ services:
     environment:
       CADDY_SITE: ${DOMAIN:?Set DOMAIN to the public hostname}
     ports:
-      - "${HTTPS_PORT:-443}:443/tcp"
-      - "${HTTPS_PORT:-443}:443/udp"
+      - "${PROXY_BIND_ADDRESS:?Set PROXY_BIND_ADDRESS for production}:${HTTPS_PORT:-443}:443/tcp"
+      - "${PROXY_BIND_ADDRESS:?Set PROXY_BIND_ADDRESS for production}:${HTTPS_PORT:-443}:443/udp"

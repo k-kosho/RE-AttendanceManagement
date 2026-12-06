@@ -74,7 +74,7 @@ services:
     environment:
       CADDY_SITE: ${CADDY_SITE:-:80}
     ports:
-      - "${HTTP_PORT:-8000}:80/tcp"
+      - "${PROXY_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8000}:80/tcp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -27,6 +27,7 @@ integrations/    Slack Web APIクライアント
 templates/       Django画面とPDF帳票
 static/          CSS
 scripts/verify_weasyprint.py 日本語PDF・改ページ確認用サンプル生成
+docs/reverse-proxy-tls.md TLS方式・公開範囲・確認手順
 compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
 compose.prod.yaml 本番向けDjango/Caddy設定
 deploy/Caddyfile TLS終端・Webへのルーティング
@@ -150,7 +151,7 @@ docker compose ps
 | `edge`と`data`ネットワークを作成 | CaddyはWebのみ、WebはCaddyとDB、DBは内部ネットワークのみ接続 |
 | 名前付きボリュームを作成 | PostgreSQLデータとCaddyの証明書・設定データをコンテナ再作成後も保持 |
 
-ローカルでホスト公開するのはCaddyのHTTP `8000`番だけです。Djangoの`8000`番とPostgreSQLの`5432`番はホストへ公開しません。本番ではCaddyのHTTP `80`番とHTTPS `443`番を公開します。初回はイメージ取得とビルドに数分かかることがあります。
+ローカルではCaddyのHTTP `8000`番を`127.0.0.1`だけに公開します。Djangoの`8000`番とPostgreSQLの`5432`番はホストへ公開しません。本番では`PROXY_BIND_ADDRESS`で指定したホストIPv4のCaddy HTTP `80`番とHTTPS `443`番を公開します。初回はイメージ取得とビルドに数分かかることがあります。
 
 DBの準備完了後、マイグレーションとDjangoの確認を実行します。
 
@@ -270,7 +271,7 @@ docker compose exec web python manage.py test attendance.tests
 
 ```sh
 cp .env.example .env.staging
-# .env.stagingでDJANGO_SECRET_KEY、POSTGRES_PASSWORDを生成し、HTTP_PORT=18000に設定
+# .env.stagingでDJANGO_SECRET_KEY、POSTGRES_PASSWORDを生成し、HTTP_PORT=18000と検証環境で承認されたPROXY_BIND_ADDRESSを設定
 docker compose --env-file .env.staging -p attendance-staging up --build -d
 docker compose --env-file .env.staging -p attendance-staging exec web python manage.py migrate
 ```
@@ -289,12 +290,13 @@ DJANGO_DEBUG=false
 DJANGO_ALLOWED_HOSTS=attendance.example.com,localhost,127.0.0.1
 CSRF_TRUSTED_ORIGINS=https://attendance.example.com
 DOMAIN=attendance.example.com
+PROXY_BIND_ADDRESS=0.0.0.0
 HTTP_PORT=80
 HTTPS_PORT=443
 DB_SSLMODE=disable
 ```
 
-実際に用意したDNS名へ置き換えます。DNSのA/AAAAレコードをサーバーへ向け、外部からTCP 80/443を到達可能にするとCaddyがTLS証明書を取得・更新します。CaddyがTLS終端し、DjangoではHTTPS Cookie、HTTPSリダイレクト、HSTSを有効にします。
+`attendance.example.com`は用意したDNS名に、`PROXY_BIND_ADDRESS`は公開方針に合わせて置き換えます。`0.0.0.0`は全IPv4インターフェースで待ち受ける値なので、公開範囲を制限する場合はVPNインターフェースのIPv4アドレスを指定し、ホストファイアウォールも設定します。DNSのA/AAAAレコードをサーバーへ向け、承認した範囲からTCP 80/443を到達可能にするとCaddyがTLS証明書を取得・更新します。CaddyがTLS終端し、DjangoではHTTPS Cookie、HTTPSリダイレクト、HSTSを有効にします。証明書方式、ネットワーク境界、確認コマンドは[リバースプロキシ・HTTPS運用手順](docs/reverse-proxy-tls.md)を参照してください。
 
 初回はDBを起動し、マイグレーション後に全サービスを起動します。
 
@@ -375,7 +377,8 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `DATABASE_URL` | Composeが内部DBホスト名`db`を使ってWebへ渡す接続文字列 |
 | `DB_SSLMODE` | DB TLS設定。単一ホスト内のComposeネットワークでは`prefer`または`disable` |
 | `CADDY_SITE`, `DOMAIN` | Caddyのサイト名。ローカルは`:80`、本番では公開DNS名 |
-| `HTTP_PORT`, `HTTPS_PORT` | ホスト側のプロキシ公開ポート。Django/DBポートは公開しない |
+| `PROXY_BIND_ADDRESS` | Caddy公開ポートをbindするホストIPv4。ローカルは`127.0.0.1`、本番は承認済み公開範囲に合わせる |
+| `HTTP_PORT`, `HTTPS_PORT` | ホスト側のCaddy公開ポート。Django/DBポートは公開しない |
 | `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | CookieをHTTPS接続に限定する設定。本番では既定で有効 |
 | `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_HTTPONLY` | JavaScriptからCookieを読めるかの設定。既定で有効 |
 | `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_SAMESITE` | CookieのSameSiteポリシー。既定は`Lax` |

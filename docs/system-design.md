@@ -90,7 +90,7 @@ flowchart LR
 ```
 
 - CaddyのみホストのHTTP/HTTPSポートを公開する。開発時はHTTP 8000番、本番時はHTTP 80番・HTTPS 443番を使う。
-- DjangoはGunicornで待ち受け、Caddy経由でのみ到達できる。PostgreSQLはホストへポート公開せず、`data`内部ネットワークでWebからのみ接続する。
+- DjangoはGunicornで待ち受け、Caddy経由でのみ到達できる。PostgreSQLはホストへポート公開せず、`data`内部ネットワークでWebからのみ接続する。CaddyのホストIPv4 bind先は`PROXY_BIND_ADDRESS`で公開方針に合わせる。
 - `compose.yaml`が共通サービス定義、`compose.prod.yaml`が本番用HTTPS・Cookie・HSTS設定を持つ。
 - DBは`postgres_data`、Caddy証明書/設定は`caddy_data`と`caddy_config`の名前付きボリュームに保存する。
 - 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DB容量とバックアップサイズを定期確認する。
@@ -348,6 +348,7 @@ erDiagram
 
 - HTTPSを必須とし、本番はCaddyでTLS終端する。HTTPはHTTPSへ転送する。
 - WebとDBの待受ポートはホストへ公開しない。PostgreSQLはCompose内部専用ネットワークでWebからのみ接続し、CaddyはDBネットワークに参加させない。
+- DjangoはCaddyが設定する`X-Forwarded-Proto`を`SECURE_PROXY_SSL_HEADER`で信頼し、HTTPSリクエストとして扱う。Caddyの前段にプロキシがある場合は、信頼する送信元CIDRを限定する。
 - `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報はアクセス制御された`.env`またはサーバーのSecret管理へ保存する。`.env`はGitへ追加しない。
 - パスワードはDjango標準のPBKDF2-SHA256ハッシュとパスワード検証機能を利用する。DB、ログ、URL、エラー通知へ平文パスワードを出さない。
 - 利用者用と管理者用のログイン画面は別ルートとするが、認証情報は一つのDjango Userに集約する。認証後に利用者用/管理者用の権限条件を各リクエストで確認する。
