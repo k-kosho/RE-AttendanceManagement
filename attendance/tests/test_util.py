@@ -22,7 +22,7 @@ class AttendanceUtilityTests(TestCase):
         self.user = User.objects.create_user(
             email="intern@example.com",
             password="a-strong-test-password",
-            full_name="テスト利用者",
+            name="テスト利用者",
         )
         self.project1 = Project.objects.create(
             name="PJ1", hourly_wage=1000, available_to_all=True
@@ -128,7 +128,7 @@ class AttendanceUtilityTests(TestCase):
             user=self.user,
             project=self.project1,
             project_name_snapshot="PJ1",
-            content="月跨ぎ",
+            work_content="月跨ぎ",
             start_at=local_datetime(2026, 6, 30, 23),
             end_at=local_datetime(2026, 7, 1, 2),
         )
@@ -136,7 +136,7 @@ class AttendanceUtilityTests(TestCase):
             user=self.user,
             project=self.project1,
             project_name_snapshot="PJ1",
-            content="通常稼働",
+            work_content="通常稼働",
             start_at=local_datetime(2026, 7, 15, 9),
             end_at=local_datetime(2026, 7, 15, 11),
         )
@@ -144,7 +144,7 @@ class AttendanceUtilityTests(TestCase):
             user=self.user,
             project=self.project2,
             project_name_snapshot="PJ2",
-            content="通常稼働",
+            work_content="通常稼働",
             start_at=local_datetime(2026, 7, 16, 9),
             end_at=local_datetime(2026, 7, 16, 10),
         )
@@ -152,7 +152,7 @@ class AttendanceUtilityTests(TestCase):
             user=self.user,
             project=self.project2,
             project_name_snapshot="PJ2",
-            content="翌月",
+            work_content="翌月",
             start_at=local_datetime(2026, 8, 1, 9),
             end_at=local_datetime(2026, 8, 1, 10),
         )

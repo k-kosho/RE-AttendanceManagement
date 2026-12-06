@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 
 from projects.models import Project
 
@@ -11,7 +12,7 @@ class Attendance(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="attendances")
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="attendances")
     project_name_snapshot = models.CharField(max_length=160)
-    content = models.TextField()
+    work_content = models.TextField()
     start_at = models.DateTimeField(db_index=True)
     end_at = models.DateTimeField(db_index=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
@@ -30,9 +31,10 @@ class Attendance(models.Model):
 
 
 class AttendanceDraft(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="attendance_draft")
     project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL)
-    content = models.TextField(blank=True)
+    work_content = models.TextField(null=True, blank=True)
     start_at = models.DateTimeField(null=True, blank=True)
     end_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -40,3 +42,9 @@ class AttendanceDraft(models.Model):
     class Meta:
         verbose_name = "勤怠一時保存"
         verbose_name_plural = "勤怠一時保存"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(start_at__isnull=True) | Q(end_at__isnull=True) | Q(end_at__gt=F("start_at")),
+                name="attendance_draft_end_after_start",
+            ),
+        ]

@@ -177,7 +177,7 @@ flowchart LR
 
 ## 6. データモデル案
 
-主要業務レコードの主キーはUUIDを使う。割当、プロフィール、ログなどの内部補助テーブルはDjangoの連番キーを使う。表示用の請求番号はユーザー単位のカウンターをトランザクション内で採番する。
+全モデルの主キーはUUIDを使う。既存のUser ID、PJ ID等は移行元IDカラムに保持し、画面表示値や外部API参照に新しい主キーを使わない。表示用の請求番号はユーザー単位のカウンターをトランザクション内で採番する。
 
 | モデル | 主な属性・関連 | 備考 |
 |---|---|---|
@@ -226,7 +226,7 @@ erDiagram
     string slack_user_id
   }
   USER_BILLING_PROFILE {
-    integer id PK
+    uuid id PK
     uuid user_id FK,UK
     string legal_name
     string postal_code
@@ -242,7 +242,7 @@ erDiagram
     integer next_invoice_sequence
   }
   ADMIN_ALLOWLIST {
-    integer id PK
+    uuid id PK
     uuid user_id FK,UK
     boolean active
     string memo
@@ -256,7 +256,7 @@ erDiagram
     string legacy_id UK
   }
   PROJECT_ASSIGNMENT {
-    integer id PK
+    uuid id PK
     uuid project_id FK
     uuid user_id FK
   }
@@ -272,7 +272,7 @@ erDiagram
     json rate_snapshot
   }
   ATTENDANCE_DRAFT {
-    integer id PK
+    uuid id PK
     uuid user_id FK,UK
     uuid project_id FK
     text work_content
@@ -319,19 +319,21 @@ erDiagram
     datetime finished_at
   }
   ADMIN_BATCH_LOCK {
-    string name PK
+    uuid id PK
+    string name UK
     datetime locked_until
     uuid owner_id FK
   }
   BILL_NOTICE {
-    integer id PK
+    uuid id PK
     date period
     string channel_id
     string message_ts
     datetime created_at
   }
   LOGIN_THROTTLE {
-    string email_digest PK
+    uuid id PK
+    string email_digest UK
     integer failures
     datetime blocked_until
   }

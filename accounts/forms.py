@@ -18,7 +18,7 @@ class AccountCreateForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["email", "full_name", "attendance_enabled", "slack_user_id", "legacy_id", "password"]
+        fields = ["email", "name", "attendance_enabled", "slack_user_id", "legacy_id", "password"]
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -32,7 +32,7 @@ class AccountCreateForm(forms.ModelForm):
 class ProfileForm(forms.ModelForm):
     class Meta:
         model = User
-        fields = ["full_name"]
+        fields = ["name"]
 
 
 class BillingProfileForm(forms.Form):

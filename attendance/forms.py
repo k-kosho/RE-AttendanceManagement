@@ -22,7 +22,7 @@ class AttendanceForm(forms.Form):
         self.fields["project"].queryset = allowed.filter(available_to_all=True) | allowed.filter(users=user)
         if instance:
             self.initial.setdefault("project", instance.project_id)
-            self.initial.setdefault("content", instance.content)
+            self.initial.setdefault("content", instance.work_content)
             if instance.start_at:
                 self.initial.setdefault("start_at", timezone.localtime(instance.start_at))
             if instance.end_at:
@@ -44,8 +44,9 @@ class DraftForm(forms.ModelForm):
 
     class Meta:
         model = AttendanceDraft
-        fields = ["project", "content", "start_at", "end_at"]
-        widgets = {"content": forms.Textarea(attrs={"rows": 3})}
+        fields = ["project", "work_content", "start_at", "end_at"]
+        labels = {"work_content": "作業内容"}
+        widgets = {"work_content": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)

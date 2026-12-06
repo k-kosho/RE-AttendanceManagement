@@ -11,16 +11,16 @@ class ManagedUserAdmin(UserAdmin):
     add_form = AccountCreateForm
     model = User
     ordering = ("email",)
-    list_display = ("email", "full_name", "attendance_enabled", "is_active", "deleted_at")
+    list_display = ("email", "name", "attendance_enabled", "is_active", "deleted_at")
     list_filter = ("attendance_enabled", "is_active")
-    search_fields = ("email", "full_name", "legacy_id")
+    search_fields = ("email", "name", "legacy_id")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("利用者情報", {"fields": ("full_name", "attendance_enabled", "slack_user_id", "legacy_id", "deleted_at", "password_reset_required")}),
+        ("利用者情報", {"fields": ("name", "attendance_enabled", "slack_user_id", "legacy_id", "deleted_at", "password_reset_required")}),
         ("状態", {"fields": ("is_active",)}),
         ("日時", {"fields": ("last_login", "date_joined")}),
     )
-    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "full_name", "attendance_enabled", "password")}),)
+    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "name", "attendance_enabled", "password")}),)
     actions = ("logically_delete_users",)
 
     @admin.action(description="選択した利用者を論理削除")
@@ -43,7 +43,7 @@ class ManagedUserAdmin(UserAdmin):
 class AdminAllowlistAdmin(admin.ModelAdmin):
     list_display = ("user", "active", "memo", "created_at")
     list_filter = ("active",)
-    search_fields = ("user__email", "user__full_name")
+    search_fields = ("user__email", "user__name")
 
     def has_delete_permission(self, request, obj=None):
         return True
