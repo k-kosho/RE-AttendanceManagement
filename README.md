@@ -115,15 +115,21 @@ docker compose version
 | 実行するコマンド／操作 | 何をするか |
 |---|---|
 | `cp .env.example .env` | ローカル用設定ファイルを作成。`.env`はComposeが読み込み、Webコンテナへ環境変数を渡す |
-| `openssl rand -hex 32` | Djangoの署名キーに使うランダム値を生成。`openssl`がなければ`sudo apt-get install openssl`で導入 |
-| 出力値を`.env`の`DJANGO_SECRET_KEY`へ貼り付けて保存 | ローカル環境の署名キーを設定。SlackやSMTPの画面を試さない限り、各トークンは空欄でよい |
+| `openssl rand -hex 32` | Django署名キー用のランダム値を生成 |
+| `openssl rand -hex 24` | ローカルPostgreSQLのパスワード用のランダム値を生成 |
+| 2つの出力を`.env`の`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`へそれぞれ設定 | 秘密情報をGit管理外の環境ファイルに保存。SlackやSMTPを試さない限り、各トークンは空欄でよい |
+
+`openssl`がなければ`sudo apt-get install openssl`で導入します。値の設定後、`.env`を開発者間で共有したりGitへ追加したりしないでください。
 
 ```sh
 cp .env.example .env
 openssl rand -hex 32
+openssl rand -hex 24
 ```
 
 `cp`は初回のみ実行します。既に`.env`がある場合は上書きせず、必要な値だけ確認・更新してください。
+
+Django設定は環境変数駆動です。`.env.example`はHTTPのローカル開発用です。本番はRender設定のように`DJANGO_DEBUG=false`、secure Cookie、HTTPSリダイレクト、HSTSを有効にします（secure設定を個別に指定しない場合も`DEBUG=false`に連動して安全側が既定値です）。本番の`DJANGO_ALLOWED_HOSTS`は空のまま起動できず、明示設定が必要です。
 
 この起動方法では、ホストOSにPython、Node.js、PostgreSQLを個別にインストールしません。Python/DjangoとPDF生成用ライブラリはWebイメージ内、PostgreSQLはDBコンテナ内に入ります。
 
@@ -166,6 +172,15 @@ docker compose ps
 docker compose logs -f web
 ```
 
+設定と未適用マイグレーションを確認するには、次を実行します。
+
+```sh
+docker compose exec web python manage.py check
+docker compose exec web python manage.py migrate --check
+```
+
+本番用セキュリティ設定は、実際の本番環境変数を設定した環境で`python manage.py check --deploy`を実行して確認します。
+
 ブラウザーで次を開きます。
 
 | URL | 確認内容 |
@@ -188,7 +203,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-次のコマンドでSQLiteのマイグレーションと管理者作成を行い、ポート8001でWebを起動します。
+次のコマンドでSQLiteのマイグレーションと管理者作成を行い、既定のポート8001でWebを起動します。
 
 ```sh
 ./scripts/run-local-wsl.sh
@@ -196,16 +211,25 @@ python3 -m venv .venv
 
 このスクリプトは`DATABASE_URL`を空にしてSQLiteを選び、開発用設定で起動します。初期管理者のメールアドレスは`admin@example.com`です。初回は管理者パスワードを対話入力します（入力中は画面に表示されません）。必要なら起動前に`LOCAL_ADMIN_EMAIL`と`LOCAL_ADMIN_NAME`を設定して変更できます。既に同じメールアドレスの管理者がいる場合、パスワードは変更せず、そのままサーバーを起動します。
 
+同じスクリプトを8000番で使う場合は、8000番を使っているDocker ComposeのWebコンテナを停止してから実行します。ポートが空いていれば、他の開発者もこの方法で`localhost:8000`から確認できます。
+
+```sh
+docker compose stop web
+LOCAL_PORT=8000 ./scripts/run-local-wsl.sh
+```
+
+`LOCAL_PORT`は任意の空いているポートに変更できます。通常はWSLで直接起動する場合に8001、Docker Composeで起動する場合に8000を使います。
+
 ブラウザーで以下を確認します。
 
-- `http://localhost:8001/health/` — `ok`が表示される
-- `http://localhost:8001/management/login/` — ローカル管理者でログインする
-- `http://localhost:8001/management/` — 管理ダッシュボードを確認する
-- `http://localhost:8001/management/db/` — ローカルテストユーザーやPJを登録する
+- `http://localhost:<LOCAL_PORT>/health/` — `ok`が表示される（既定は8001）
+- `http://localhost:<LOCAL_PORT>/management/login/` — ローカル管理者でログインする
+- `http://localhost:<LOCAL_PORT>/management/` — 管理ダッシュボードを確認する
+- `http://localhost:<LOCAL_PORT>/management/db/` — ローカルテストユーザーやPJを登録する
 
 終了は起動したターミナルで`Ctrl+C`です。この手順で作成したSQLiteデータは`db.sqlite3`に残り、ComposeのPostgreSQLには影響しません。
 
-利用者画面も確認する場合は、管理画面で勤怠利用可能なテストユーザーと、全員公開またはそのユーザーに割り当てたPJを登録します。WSLからDjangoを直接起動した場合は`http://localhost:8001/login/`からテストユーザーで入り、勤怠入力、履歴、月次実績を確認します。Docker Composeで起動した場合はポート`8000`です。ローカル確認には実データや本物の銀行情報を使わないでください。
+利用者画面も確認する場合は、管理画面で勤怠利用可能なテストユーザーと、全員公開またはそのユーザーに割り当てたPJを登録します。WSLからDjangoを直接起動した場合は`http://localhost:<LOCAL_PORT>/login/`からテストユーザーで入り、勤怠入力、履歴、月次実績を確認します。Docker Composeで起動した場合はポート`8000`です。ローカル確認には実データや本物の銀行情報を使わないでください。
 
 ### 6. 停止・再起動する
 
@@ -274,10 +298,18 @@ python manage.py import_legacy_csv /secure/path/to/csv
 
 | 変数 | 用途 |
 |---|---|
-| `DJANGO_SECRET_KEY` | Django署名キー。Renderで生成 |
-| `DJANGO_ALLOWED_HOSTS` | 許可するホスト名 |
-| `DATABASE_URL` | PostgreSQL接続文字列。Render内部接続を参照 |
+| `DJANGO_SECRET_KEY` | Django署名キー。Composeでは`.env`から設定し、Renderでは生成 |
+| `DJANGO_DEBUG` | 開発時`true`、本番時`false` |
+| `DJANGO_ALLOWED_HOSTS` | 許可するホスト名。本番では明示必須 |
+| `CSRF_TRUSTED_ORIGINS` | CSRF保護で信頼する完全なOrigin |
+| `POSTGRES_PASSWORD` | ComposeローカルPostgreSQLの認証情報。`.env`にのみ保存 |
+| `DATABASE_URL` | アプリのPostgreSQL接続文字列。Renderでは内部接続を参照 |
 | `DB_SSLMODE` | DB TLS設定。Renderでは`require` |
+| `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | CookieをHTTPS接続に限定する設定。本番では既定で有効 |
+| `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_HTTPONLY` | JavaScriptからCookieを読めるかの設定。既定で有効 |
+| `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_SAMESITE` | CookieのSameSiteポリシー。既定は`Lax` |
+| `SECURE_SSL_REDIRECT` | HTTPSへリダイレクト。本番では既定で有効 |
+| `SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, `SECURE_HSTS_PRELOAD` | HSTSの有効期間と適用範囲。本番向けの既定値を設定 |
 | `TAX_PERCENTAGE` | 請求金額の税率。初期値10 |
 | `INVOICE_RECIPIENT_NAME` | 請求書の宛先。初期値「晃商インターン」 |
 | `SLACK_BOT_TOKEN` | Slack Bot OAuth Token |
