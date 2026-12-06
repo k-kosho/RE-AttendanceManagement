@@ -26,9 +26,10 @@ operations/      管理ダッシュボード、請求/Slack運用、操作ログ
 integrations/    Slack Web APIクライアント
 templates/       Django画面とPDF帳票
 static/          CSS
-compose.yaml     ローカル開発環境
-render.yaml      Render本番サービス定義
-Dockerfile       Render/Linux実行イメージ
+compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
+compose.prod.yaml 本番向けDjango/Caddy設定
+deploy/Caddyfile TLS終端・Webへのルーティング
+Dockerfile       Gunicorn/Django/WeasyPrint実行イメージ
 ```
 
 ## ローカル起動と画面確認
@@ -129,24 +130,34 @@ openssl rand -hex 24
 
 `cp`は初回のみ実行します。既に`.env`がある場合は上書きせず、必要な値だけ確認・更新してください。
 
-Django設定は環境変数駆動です。`.env.example`はHTTPのローカル開発用です。本番はRender設定のように`DJANGO_DEBUG=false`、secure Cookie、HTTPSリダイレクト、HSTSを有効にします（secure設定を個別に指定しない場合も`DEBUG=false`に連動して安全側が既定値です）。本番の`DJANGO_ALLOWED_HOSTS`は空のまま起動できず、明示設定が必要です。
+Django設定は環境変数駆動です。`.env.example`はHTTPのローカル開発用です。本番は`compose.prod.yaml`で`DJANGO_DEBUG=false`、secure Cookie、HTTPSリダイレクト、HSTSを有効にします。本番の`DJANGO_ALLOWED_HOSTS`は空のまま起動できず、明示設定が必要です。
 
 この起動方法では、ホストOSにPython、Node.js、PostgreSQLを個別にインストールしません。Python/DjangoとPDF生成用ライブラリはWebイメージ内、PostgreSQLはDBコンテナ内に入ります。
 
-### 3. WebアプリとDBをビルド・起動する
+### 3. Webアプリ、DB、リバースプロキシを起動する
 
 ```sh
-docker compose up --build
+docker compose up --build -d
+docker compose ps
 ```
 
 | Composeが行うこと | 結果 |
 |---|---|
-| `Dockerfile`からWebイメージをビルド | Python 3.12、Django、WeasyPrint、日本語フォント等を含むWebコンテナを作成 |
+| `Dockerfile`からWebイメージをビルド | Python 3.12、Gunicorn、Django、WeasyPrint、Pango、日本語フォント等を含む非root Webコンテナを作成 |
 | `postgres:17-alpine`イメージを取得 | ローカルPostgreSQLコンテナを作成 |
-| `db`と`web`サービスを起動 | DBの準備完了後、マイグレーションを適用してDjango開発サーバーを起動 |
-| `postgres_data`ボリュームを作成 | コンテナを停止・再作成してもローカルDBデータを保持 |
+| `caddy:2-alpine`イメージを取得 | リバースプロキシを起動。ローカルではHTTP、本番では自動TLSを提供 |
+| `edge`と`data`ネットワークを作成 | CaddyはWebのみ、WebはCaddyとDB、DBは内部ネットワークのみ接続 |
+| 名前付きボリュームを作成 | PostgreSQLデータとCaddyの証明書・設定データをコンテナ再作成後も保持 |
 
-初回はイメージ取得とビルドに数分かかります。このターミナルは起動ログ表示に使うので、起動したまま別のターミナルを開きます。
+ローカルでホスト公開するのはCaddyのHTTP `8000`番だけです。Djangoの`8000`番とPostgreSQLの`5432`番はホストへ公開しません。本番ではCaddyのHTTP `80`番とHTTPS `443`番を公開します。初回はイメージ取得とビルドに数分かかることがあります。
+
+DBの準備完了後、マイグレーションとDjangoの確認を実行します。
+
+```sh
+docker compose exec web python manage.py migrate
+docker compose exec web python manage.py check
+docker compose exec web python manage.py migrate --check
+```
 
 ### 4. 初期管理者を作る
 
@@ -166,26 +177,19 @@ docker compose exec -it web python manage.py bootstrap_admin admin@example.com -
 docker compose ps
 ```
 
-`db`と`web`が起動中になっていることを確認します。Webのエラーを調べる場合は次を実行します。
+`db`、`web`、`proxy`が起動中で、`db`と`web`がhealthyになっていることを確認します。ログは次で確認します。
 
 ```sh
-docker compose logs -f web
+docker compose logs -f --tail=100 proxy web db
 ```
 
-設定と未適用マイグレーションを確認するには、次を実行します。
-
-```sh
-docker compose exec web python manage.py check
-docker compose exec web python manage.py migrate --check
-```
-
-本番用セキュリティ設定は、実際の本番環境変数を設定した環境で`python manage.py check --deploy`を実行して確認します。
+本番用セキュリティ設定は、本番環境変数を設定してから`python manage.py check --deploy`を実行して確認します。
 
 ブラウザーで次を開きます。
 
 | URL | 確認内容 |
 |---|---|
-| `http://localhost:8000/health/` | `ok`が表示され、Webが応答している |
+| `http://localhost:8000/health/` | `ok`が表示され、Caddy経由でWebが応答している |
 | `http://localhost:8000/management/login/` | 初期管理者でログインできる |
 | `http://localhost:8000/management/` | 管理ダッシュボードが開く |
 | `http://localhost:8000/management/db/` | Django管理画面が開く |
@@ -218,7 +222,7 @@ docker compose stop web
 LOCAL_PORT=8000 ./scripts/run-local-wsl.sh
 ```
 
-`LOCAL_PORT`は任意の空いているポートに変更できます。通常はWSLで直接起動する場合に8001、Docker Composeで起動する場合に8000を使います。
+`LOCAL_PORT`は任意の空いているポートに変更できます。通常はWSLで直接起動する場合に8001、Docker Composeで起動する場合にCaddyの8000を使います。
 
 ブラウザーで以下を確認します。
 
@@ -233,7 +237,7 @@ LOCAL_PORT=8000 ./scripts/run-local-wsl.sh
 
 ### 6. 停止・再起動する
 
-起動中の`docker compose up --build`を実行したターミナルで`Ctrl+C`を押すと、コンテナが停止します。データを残したまま停止するには、次を実行します。
+データを残したまま停止するには、次を実行します。
 
 ```sh
 docker compose down
@@ -242,7 +246,7 @@ docker compose down
 再起動時は以下を実行します。イメージが既にビルド済みなら`--build`は省略できます。
 
 ```sh
-docker compose up --build
+docker compose up --build -d
 ```
 
 ローカルDBを含めて初期化する場合だけ、次を使います。**このコマンドはローカルDBのユーザー、勤怠、請求情報を削除します。**
@@ -259,20 +263,59 @@ docker compose down -v
 docker compose exec web python manage.py test attendance.tests
 ```
 
-## Renderデプロイ
+## Composeによる検証・本番運用
 
-`render.yaml`はSingaporeリージョンにWeb Service (`0.5c-512mb`) とPostgres (`0.1c-256mb`) を作ります。YAMLをBlueprintとして登録し、`SLACK_BOT_TOKEN`、`BILL_CHANNEL_ID`、SMTP関連の値をRenderのEnvironmentで設定します。初回同期ではRenderが`sync: false`の値を入力するよう求めます。
+検証環境は別の`.env`とComposeプロジェクト名で分離します。例えば`attendance-staging`を使うと、ネットワークと名前付きボリュームが本番とは別になります。検証用設定を作り、ホスト公開ポートも空いている番号に設定します。
 
-Django Secret KeyはRenderで生成し、DB接続文字列はPostgresからWeb Serviceへ渡します。独自ドメインを使う場合は`DJANGO_ALLOWED_HOSTS`と`CSRF_TRUSTED_ORIGINS`も更新します。Cloudflareを使う場合はDNS管理に利用し、アプリ実行はRenderに置きます。
+```sh
+cp .env.example .env.staging
+# .env.stagingでDJANGO_SECRET_KEY、POSTGRES_PASSWORDを生成し、HTTP_PORT=18000に設定
+docker compose --env-file .env.staging -p attendance-staging up --build -d
+docker compose --env-file .env.staging -p attendance-staging exec web python manage.py migrate
+```
 
-現行の指定プランは月額約US$13からです。ストレージ追加、超過利用、税、ドメイン等は別途です。請求書PDFがDBに蓄積するため、Postgresの使用容量とバックアップを運用で確認してください。
+検証環境のログは次で追跡し、停止するときは`down`します。
+
+```sh
+docker compose --env-file .env.staging -p attendance-staging logs -f --tail=100 proxy web db
+docker compose --env-file .env.staging -p attendance-staging down
+```
+
+本番サーバーでは`.env`に強いランダム値の`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`、公開ホスト名などを設定します。例:
+
+```dotenv
+DJANGO_DEBUG=false
+DJANGO_ALLOWED_HOSTS=attendance.example.com,localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=https://attendance.example.com
+DOMAIN=attendance.example.com
+HTTP_PORT=80
+HTTPS_PORT=443
+DB_SSLMODE=disable
+```
+
+実際に用意したDNS名へ置き換えます。DNSのA/AAAAレコードをサーバーへ向け、外部からTCP 80/443を到達可能にするとCaddyがTLS証明書を取得・更新します。CaddyがTLS終端し、DjangoではHTTPS Cookie、HTTPSリダイレクト、HSTSを有効にします。
+
+初回はDBを起動し、マイグレーション後に全サービスを起動します。
+
+```sh
+docker compose -f compose.yaml -f compose.prod.yaml up -d db
+docker compose -f compose.yaml -f compose.prod.yaml build web
+docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps web python manage.py migrate --noinput
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+docker compose -f compose.yaml -f compose.prod.yaml exec web python manage.py check --deploy
+curl -fsS https://attendance.example.com/health/
+```
+
+更新時もイメージをビルドし、`migrate --noinput`を実行してから`up -d`します。ログは`docker compose -f compose.yaml -f compose.prod.yaml logs -f --tail=100 proxy web db`、停止は同じ`-f`指定で`down`です。`down -v`はDBとCaddyの永続データを削除するため、本番では使わないでください。
+
+PostgreSQLは内部専用ネットワーク上にあり、外部ポートを公開しません。請求PDFは現在PostgreSQLの`BinaryField`へ保存されるため、`postgres_data`ボリュームに含まれます。名前付きボリュームはバックアップではありません。サーバー外への定期バックアップと復元確認を別途設定してください。
 
 ## 初期セットアップ
 
-本番環境ではRenderのデプロイ前コマンドがDBマイグレーションを行います。最初の管理者を作成し、必要に応じて利用者/PJデータを登録します。
+本番環境ではWebコンテナ内から初期管理者を作成し、必要に応じて利用者/PJデータを登録します。
 
 ```sh
-python manage.py bootstrap_admin admin@example.com --name '管理者'
+docker compose -f compose.yaml -f compose.prod.yaml exec -it web python manage.py bootstrap_admin admin@example.com --name '管理者'
 ```
 
 CSVエクスポートから既存データを取り込む場合は、個人情報をGitに置かず、アクセス制御された作業領域に以下の名前で用意します。
@@ -298,13 +341,16 @@ python manage.py import_legacy_csv /secure/path/to/csv
 
 | 変数 | 用途 |
 |---|---|
-| `DJANGO_SECRET_KEY` | Django署名キー。Composeでは`.env`から設定し、Renderでは生成 |
+| `DJANGO_SECRET_KEY` | Django署名キー。`.env`から設定し、Gitには登録しない |
 | `DJANGO_DEBUG` | 開発時`true`、本番時`false` |
 | `DJANGO_ALLOWED_HOSTS` | 許可するホスト名。本番では明示必須 |
 | `CSRF_TRUSTED_ORIGINS` | CSRF保護で信頼する完全なOrigin |
-| `POSTGRES_PASSWORD` | ComposeローカルPostgreSQLの認証情報。`.env`にのみ保存 |
-| `DATABASE_URL` | アプリのPostgreSQL接続文字列。Renderでは内部接続を参照 |
-| `DB_SSLMODE` | DB TLS設定。Renderでは`require` |
+| `POSTGRES_PASSWORD` | Compose PostgreSQLの認証情報。`.env`にのみ保存 |
+| `POSTGRES_DB`, `POSTGRES_USER` | PostgreSQLのDB名と接続ユーザー |
+| `DATABASE_URL` | Composeが内部DBホスト名`db`を使ってWebへ渡す接続文字列 |
+| `DB_SSLMODE` | DB TLS設定。単一ホスト内のComposeネットワークでは`prefer`または`disable` |
+| `CADDY_SITE`, `DOMAIN` | Caddyのサイト名。ローカルは`:80`、本番では公開DNS名 |
+| `HTTP_PORT`, `HTTPS_PORT` | ホスト側のプロキシ公開ポート。Django/DBポートは公開しない |
 | `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | CookieをHTTPS接続に限定する設定。本番では既定で有効 |
 | `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_HTTPONLY` | JavaScriptからCookieを読めるかの設定。既定で有効 |
 | `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_SAMESITE` | CookieのSameSiteポリシー。既定は`Lax` |
@@ -323,5 +369,5 @@ Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請�
 
 - Djangoへの置き換え用ベースライン実装を追加しました。WSL上での直接起動と、Windowsからの`localhost:8001`アクセス（ヘルスチェック、管理ログイン画面、未ログイン時の管理画面リダイレクト）を確認済みです。Snap版Dockerの公開ポートはこのWSL環境からWindowsブラウザーへ到達しなかったため、同環境では上記の直接起動手順を使ってください。既存データを使った業務照合と本番クラウドへのデプロイは未確認です。
 - 現行のSheets請求書テンプレートはリポジトリにないため、PDFの見た目は初期HTMLテンプレートです。既存帳票の再現には通常/インボイス各テンプレートの見本が必要です。
-- Render環境、DNS、SMTP、Slack権限、データ移行用CSVは実環境側で用意が必要です。
+- 社用サーバー、DNS、SMTP、Slack権限、データ移行用CSVは実環境側で用意が必要です。
 - 本番切替前に実データ照合、権限確認、PDF見た目と金額確認、バックアップ復元手順を確定してください。

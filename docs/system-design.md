@@ -6,7 +6,7 @@
 
 ## 1. 目的
 
-Google Apps Script (GAS) を実行基盤にする現行システムを、Render上の単一Django Webアプリへ置き換える。利用者数に見合う小さな構成とし、権限判定、DBスキーマ、更新手順をコードとマイグレーションで追えるようにする。
+Google Apps Script (GAS) を実行基盤にする現行システムを、社用サーバー上のDocker Composeで運用するDjango Webアプリへ置き換える。利用者数に見合う小さな構成とし、権限判定、DBスキーマ、更新手順をコードとマイグレーションで追えるようにする。
 
 現行の利用権限は維持する。
 
@@ -24,11 +24,11 @@ Google Apps Script (GAS) を実行基盤にする現行システムを、Render�
 | Webフレームワーク | Django 5.2 LTS | 画面、フォーム、認証、セッション、CSRF保護、DBアクセス、マイグレーション |
 | DB | PostgreSQL 17以上のサポート対象版 | 全業務データ、ユーザー、監査ログ、請求書ファイル |
 | UI | Django Templates + HTML/CSS/少量のJavaScript | サーバー描画型の画面。SPAや別フロントエンドサーバーは設けない |
-| 実行方式 | Render Web Service + Render Postgres | Git連携デプロイ、TLS、マネージドDB。Docker Composeはローカル開発用 |
+| 実行方式 | 社用サーバー上のDocker Compose | Django、PostgreSQL、Caddyをコンテナで分離。ローカル・検証・本番で同じサービス構成を利用 |
 | 外部API | Slack Web API | 通知、DM、チャンネル投稿/リアクション取得 |
 | PDF | WeasyPrint | DjangoテンプレートのHTML/CSSから通常請求書とインボイス請求書をサーバーで生成 |
 
-Django 5.2 は長期サポート版で、公式には少なくとも3年間のセキュリティ更新が案内されている。Django 5.2 は Python 3.10〜3.14をサポートする。Python 3.12はライブラリの対応範囲が広く、RenderのDockerランタイムに固定しやすい保守的な選択として採用する。更新時はDjangoのパッチ版を定期的に追従する。[Django 5.2リリース情報](https://docs.djangoproject.com/en/5.2/releases/5.2/)
+Django 5.2 は長期サポート版で、公式には少なくとも3年間のセキュリティ更新が案内されている。Django 5.2 は Python 3.10〜3.14をサポートする。Python 3.12はライブラリの対応範囲が広く、Dockerイメージで固定しやすい保守的な選択として採用する。更新時はDjangoのパッチ版を定期的に追従する。[Django 5.2リリース情報](https://docs.djangoproject.com/en/5.2/releases/5.2/)
 
 ### 2.2 Djangoを選ぶ理由
 
@@ -46,19 +46,19 @@ Python/DjangoはGASとは異なり、データ処理を一般的な言語・フ�
 
 勤怠送信はトランザクション内で処理する。ユーザー単位のロックを取得してから同一ユーザーの時間重複を調べ、問題がなければレコードを挿入する。ほぼ同時の二重送信でも両方が通る競合を防ぐ。PostgreSQLの行ロックは競合する更新処理をトランザクション完了まで待たせられる。[PostgreSQL 行レベルロック](https://www.postgresql.org/docs/17/explicit-locking.html)
 
-16人ならSQLiteでも動作するが、本番業務で同時更新、制約、バックアップ復元、DB分離を明確にするためPostgreSQLを採用する。RenderのマネージドPostgresをWeb Serviceと同じシンガポールリージョンに置き、DB接続情報はRenderの内部接続文字列を参照する。
+16人ならSQLiteでも動作するが、本番業務で同時更新、制約、バックアップ復元、DB分離を明確にするためPostgreSQLを採用する。PostgreSQLはComposeの内部専用ネットワークに置き、ホストポートを公開しない。
 
 ### 2.4 UIにSPAを採用しない理由
 
 React等を使ったSPAと独立APIにすると、フロントエンドのビルド/配信、API認証、CORS、型定義、2系統の依存関係を保守することになる。このアプリの画面はフォーム、一覧、集計表示が中心で、クライアント側の複雑な状態管理は必要ない。Django Templatesで画面とサーバー側権限チェックを同じプロジェクトに置く。既存のBootstrap等は必要な画面に限って継続利用できる。
 
-### 2.5 Renderを採用する理由
+### 2.5 Docker ComposeとCaddyを採用する理由
 
-アプリはRenderのDocker Web Service、業務データはRender Postgresで運用する。`render.yaml`で両サービス、リージョン、環境変数、ヘルスチェック、デプロイ前マイグレーションをコード管理する。Postgresはアプリと同じシンガポールリージョンに置き、外部へ直接公開しない。RenderのBlueprintはYAMLからサービスとDBを管理でき、`preDeployCommand`でデプロイ前マイグレーションを実行できる。[Render Blueprint仕様](https://render.com/docs/blueprint-spec)
+社用サーバー上でWebアプリ、PostgreSQL、リバースプロキシをDocker Composeにより運用する。アプリとDBはそれぞれコンテナとして分け、設定をComposeファイルと環境変数で再現可能にする。ホストOSへPythonやPostgreSQLを直接インストールせず、アップデート対象と依存関係をコンテナイメージにまとめられる。
 
-Docker Composeは開発者PCでWebとPostgreSQLを同じ構成で起動するために残す。本番デプロイには社用サーバーや社内リバースプロキシを置かない。Cloudflareは独自ドメインのDNS管理に使えるが、アプリ実行やDBの役割は持たせない。
+Caddyを入口に置き、ローカルではHTTP、本番では公開ドメインに対してTLS終端を行う。証明書の取得・更新もCaddyが担う。WebコンテナのGunicornポートとPostgreSQLポートはホストへ公開せず、CaddyからWebへ、WebからDBへComposeネットワーク内で接続する。`edge`ネットワークと内部専用`data`ネットワークを分け、CaddyからDBへ直接接続できない形にする。
 
-RenderのマネージドDBにはサービス側バックアップ機能があるが、契約プラン・保持期間を確認し、重要な請求データは別管理先への定期エクスポートと復元確認を運用に含める。バックアップの構成はアプリデプロイとは別途確定する。
+DBデータとCaddyの証明書情報は名前付きボリュームへ保存する。名前付きボリュームはコンテナ再作成時の保持を担うもので、サーバー障害や誤削除に備えるバックアップではない。DBダンプのサーバー外保管、世代管理、復元テストを別途運用する。Composeの本番設定は`compose.prod.yaml`で開発用設定から分離し、実際の秘密値は`.env`またはサーバーのSecret管理に置く。
 
 ### 2.6 PDF生成ライブラリ
 
@@ -76,24 +76,25 @@ Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー�
 | Laravel + PostgreSQL | フルスタック機能と管理系機能が揃っている | PHP/Laravelを保守する知識が必要 | 実現可能な代替。社内のPHP標準がある場合は再検討する |
 | GAS + Sheets | 追加のサーバーを用意せず始められる | 実行者権限、シート構造、画面処理が密結合し、今回の置き換え目的を満たさない | 不採用 |
 
-この設計ではクラウド運用の許可を得ることを前提とし、社用サーバーへの配置は行わない。
+DNSには既存のDNSサービスを利用できる。DNSサービス自体はアプリやDBを実行せず、社用サーバーへの通信を解決する。
 
 ## 3. システム構成
 
 ```mermaid
 flowchart LR
-  U[インターン生・管理者のブラウザー] -->|HTTPS| WEB[Render Web Service<br/>Django]
-  WEB -->|Render private network / TLS| DB[(Render Postgres<br/>Singapore)]
+  U[インターン生・管理者のブラウザー] -->|HTTPS :443 / HTTP :80| RP[Caddy<br/>TLS・Reverse Proxy]
+  RP -->|edge network| WEB[Gunicorn / Django]
+  WEB -->|internal data network| DB[(PostgreSQL 17<br/>named volume)]
   WEB -->|HTTPS API| SLACK[Slack Web API]
-  CF[Cloudflare DNS<br/>optional] -. name resolution .-> U
-  DB -->|scheduled export / backup| BK[別管理先]
+  DB -->|定期ダンプ| BK[サーバー外バックアップ保管先]
 ```
 
-- RenderがWeb ServiceのHTTPS/TLSを提供する。Cloudflareを使う場合は独自ドメインのDNS管理に使う。
-- Web ServiceはRender Postgresと同じSingaporeリージョンに置き、DBへはRenderの内部接続文字列で接続する。
-- アプリとDBの環境変数、デプロイ前マイグレーション、ヘルスチェックは`render.yaml`で管理する。
-- 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DBストレージ容量とバックアップサイズを定期確認する。
-- ローカル開発は`compose.yaml`でWebとPostgreSQLを起動する。Render本番ではComposeを実行しない。
+- CaddyのみホストのHTTP/HTTPSポートを公開する。開発時はHTTP 8000番、本番時はHTTP 80番・HTTPS 443番を使う。
+- DjangoはGunicornで待ち受け、Caddy経由でのみ到達できる。PostgreSQLはホストへポート公開せず、`data`内部ネットワークでWebからのみ接続する。
+- `compose.yaml`が共通サービス定義、`compose.prod.yaml`が本番用HTTPS・Cookie・HSTS設定を持つ。
+- DBは`postgres_data`、Caddy証明書/設定は`caddy_data`と`caddy_config`の名前付きボリュームに保存する。
+- 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DB容量とバックアップサイズを定期確認する。
+- 社用サーバー外の保管先へ定期DBダンプを転送し、復元テストを行う。
 - 一括請求書処理は現行と同様に管理者起動とし、16人規模では同期処理で開始する。時間上限や応答性が問題になった時点でジョブキューを追加する。
 
 ## 4. 認証・権限設計
@@ -169,7 +170,7 @@ flowchart LR
 
 ### 5.5 Slack連携
 
-- Bot TokenはRenderの環境変数に保存する。ソースコードやGitへ含めない。
+- Bot Tokenはサーバーの`.env`またはSecret管理に保存する。ソースコードやGitへ含めない。
 - 個別請求書発行結果をDM、一括結果をチャンネルへ通知する。
 - 未リアクション確認は請求書チャンネルの最新まとめ投稿を対象にする。
 - Slack APIの失敗は管理画面と操作ログに保存し、処理全体の成功/失敗と分けて表示する。
@@ -345,9 +346,9 @@ erDiagram
 
 ## 7. セキュリティ・個人情報
 
-- HTTPSを必須とし、RenderのTLS終端を使う。
-- DBは外部公開しない。DjangoのDBユーザーにはアプリ運用に必要な権限だけを付与する。
-- `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報はRenderの環境変数として保存する。`.env`はGitへ追加しない。
+- HTTPSを必須とし、本番はCaddyでTLS終端する。HTTPはHTTPSへ転送する。
+- WebとDBの待受ポートはホストへ公開しない。PostgreSQLはCompose内部専用ネットワークでWebからのみ接続し、CaddyはDBネットワークに参加させない。
+- `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報はアクセス制御された`.env`またはサーバーのSecret管理へ保存する。`.env`はGitへ追加しない。
 - パスワードはDjango標準のPBKDF2-SHA256ハッシュとパスワード検証機能を利用する。DB、ログ、URL、エラー通知へ平文パスワードを出さない。
 - 利用者用と管理者用のログイン画面は別ルートとするが、認証情報は一つのDjango Userに集約する。認証後に利用者用/管理者用の権限条件を各リクエストで確認する。
 - DjangoのセッションはPostgreSQLに保存し、CookieにはセッションIDのみを含める。`SESSION_COOKIE_SECURE=True`、`SESSION_COOKIE_HTTPONLY=True`、`SESSION_COOKIE_SAMESITE='Lax'`を設定する。
@@ -358,13 +359,13 @@ erDiagram
 
 ## 8. バックアップと運用
 
-- Render Postgresのプランに含まれるバックアップ/論理エクスポート機能と保持期間を契約時に確認する。さらにDBエクスポートを別の管理先へ定期保管する。
+- PostgreSQLの定期論理バックアップ（`pg_dump`）を取得し、社用サーバーとは別の管理先へ暗号化して転送する。名前付きボリュームだけをバックアップとして扱わない。
 - 初期保持案: 日次7世代、月次12世代。会社のバックアップ標準があればそちらに合わせる。
 - 請求書PDFがDBにあるため、DBバックアップにPDFも含まれる。バックアップの暗号化キーは別のアクセス制御領域に保管する。
 - 復元手順と復元先環境を文書化する。バックアップが取れたことだけでなく、定期的な復元確認を運用項目にする。
-- アプリ更新手順: Renderのデプロイ前コマンドでDjangoマイグレーション → ヘルスチェック → 起動ログ確認。問題時は前デプロイへ戻し、必要に応じDB復元する。
+- アプリ更新手順: イメージをビルド → メンテナンス手順に従ってDjangoマイグレーション → Composeサービス更新 → `/health/`と起動ログ確認。問題時は前イメージへ戻し、必要に応じDB復元する。
 - Django、Pythonベースイメージ、OSパッケージ、依存ライブラリを定期更新する。セキュリティ更新は優先して適用する。
-- Renderのアプリログ、DB接続、HTTPヘルスチェックを監視する。アプリの小規模プランは単一インスタンスなので、プラットフォーム障害やデプロイ中の障害影響を受ける。
+- Caddy、Web、DBのコンテナログ、DB接続、HTTPヘルスチェック、ディスク空き容量を監視する。Composeの単一サーバー構成のため、ホスト障害時はWebとDBの両方が停止する。
 - 一括請求書は同期処理のためWebインスタンスのメモリ/実行時間を監視する。処理量が増えた場合はジョブキューや別Workerへ分ける。
 
 ## 9. 移行計画
@@ -378,23 +379,21 @@ erDiagram
 7. **切替**: 新システムを正式URLで公開する。切替時刻以降の入力先を新システムに一本化し、旧GASは参照用に読み取り停止/保管する。
 8. **旧資産保管**: 旧DBと過去請求書を社内ルールに従って読み取り専用保管し、必要な復元/参照期間の後に廃止を判断する。
 
-## 10. クラウド運用前に確定する項目
+## 10. 社用サーバー運用前に確定する項目
 
 | 項目 | 確認内容 |
 |---|---|
-| Render契約 | Web Service/Postgresのリージョン、料金、支払先 |
-| ドメイン | Renderの`onrender.com` URLを使うか、Cloudflare DNSの独自ドメインを接続するか |
-| シークレット | Render環境変数への登録担当。Slack Token、BotチャンネルID、Django Secret Key |
-| バックアップ | Render内バックアップ保持期間、別管理先、暗号化、復元担当 |
+| サーバー | Docker Engine/Composeの保守担当、OS更新、監視、ディスク容量 |
+| ドメイン・ネットワーク | 公開DNS名、A/AAAAレコード、外部からのTCP 80/443許可 |
+| シークレット | `.env`またはSecret管理の配置先とアクセス担当。Slack Token、SMTP資格情報、Django Secret Key |
+| バックアップ | `pg_dump`の頻度、別管理先、暗号化、保持期間、復元担当 |
 | メール | SMTP/API、送信者アドレス、パスワード再設定メールの可否 |
 | 個人情報保持 | 住所/振込情報、勤怠、請求書PDF、操作ログの保存期間 |
 | 請求書見本 | 通常/インボイスの現行レイアウトと必須記載内容 |
 
 ## 11. コスト
 
-`render.yaml`はWeb Service `0.5c-512mb` とPostgres `0.1c-256mb` を指定しており、現行のRender表示価格では**合計約US$13/月**からの構成である。これはストレージ追加、超過利用、税、独自ドメイン料金などを含まない概算で、実契約前にRenderの料金表を再確認する。Slackは既存ワークスペースとBotを利用する。[Render料金表](https://render.com/pricing)
-
-常時稼働と期限のないDB保管を求める業務用途のため、無料枠に依存しない設定にしている。費用を抑える場合はプランを変更できるが、無料Webサービスの停止/再起動制限や無料DBの期限・バックアップ制限を業務要件と照合してから変更する。
+アプリケーションの追加クラウド実行費用は発生しない前提で、既存の社用サーバーを利用する。ただしサーバー、電力、ネットワーク、バックアップストレージ、ドメイン、監視などの社内コストは別途確認する。Slackは既存ワークスペースとBotを利用する。
 
 ## 12. 現行からの主な変更
 
@@ -417,6 +416,4 @@ erDiagram
 - [Django パスワード管理](https://docs.djangoproject.com/en/5.2/topics/auth/passwords/)
 - [PostgreSQL 行ロック](https://www.postgresql.org/docs/17/explicit-locking.html)
 - [PostgreSQL 制約](https://www.postgresql.org/docs/17/ddl-constraints.html)
-- [Render Blueprint仕様](https://render.com/docs/blueprint-spec)
-- [Render Compute Plans](https://render.com/docs/compute-plans)
 - [WeasyPrintインストール要件](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
