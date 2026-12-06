@@ -1,3 +1,6 @@
+import sys
+from getpass import getpass
+
 from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -16,10 +19,10 @@ class Command(BaseCommand):
         email = options["email"].strip().lower()
         user = User.objects.filter(email=email).first()
         if user is None:
-            password = self.stdin.readline().rstrip("\n") if not self.stdin.isatty() else None
-            if password is None:
-                from getpass import getpass
+            if sys.stdin.isatty():
                 password = getpass("初期パスワード (12文字以上): ")
+            else:
+                password = sys.stdin.readline().rstrip("\r\n")
             if len(password) < 12:
                 raise CommandError("パスワードは12文字以上にしてください")
             candidate = User(email=email, full_name=options["name"])
