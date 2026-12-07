@@ -37,7 +37,7 @@ def submit_attendance(*, user, project, content, start_at, end_at, submission_ke
     snapshot = {"project_name": project.name, "base_hourly_wage": str(project.hourly_wage), "user_increment": str(upgrade), "hourly_wage": str(project.hourly_wage + upgrade)}
     return Attendance.objects.create(
         user=user, project=project, project_name_snapshot=project.name,
-        content=content.strip(), start_at=start_at, end_at=end_at,
+        work_content=content.strip(), start_at=start_at, end_at=end_at,
         submission_key=submission_key, rate_snapshot=snapshot,
     )
 

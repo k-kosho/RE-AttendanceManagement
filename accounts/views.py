@@ -9,6 +9,7 @@ from django.db import transaction
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import EmailAuthenticationForm
@@ -24,6 +25,7 @@ def home(request):
 
 
 @require_http_methods(["GET", "POST"])
+@sensitive_post_parameters()
 def _login(request, *, admin=False):
     form = EmailAuthenticationForm(request, data=request.POST or None)
     throttle = None

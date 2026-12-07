@@ -25,11 +25,11 @@ class Command(BaseCommand):
                 password = sys.stdin.readline().rstrip("\r\n")
             if len(password) < 12:
                 raise CommandError("パスワードは12文字以上にしてください")
-            candidate = User(email=email, full_name=options["name"])
+            candidate = User(email=email, name=options["name"])
             try:
                 validate_password(password, candidate)
             except ValidationError as exc:
                 raise CommandError("\n".join(exc.messages)) from exc
-            user = User.objects.create_user(email=email, password=password, full_name=options["name"], attendance_enabled=False)
+            user = User.objects.create_user(email=email, password=password, name=options["name"], attendance_enabled=False)
         allowlist, _ = AdminAllowlist.objects.update_or_create(user=user, defaults={"active": True, "memo": "初期セットアップ"})
         self.stdout.write(self.style.SUCCESS(f"管理者を有効にしました: {allowlist.user.email}"))

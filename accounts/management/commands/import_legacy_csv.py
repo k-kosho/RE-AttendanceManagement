@@ -72,7 +72,7 @@ class Command(BaseCommand):
             user, created = User.objects.get_or_create(
                 legacy_id=legacy_id,
                 defaults={
-                    "email": email, "full_name": row.get("name") or email,
+                    "email": email, "name": row.get("name") or email,
                     "attendance_enabled": legacy_active(row.get("attendance_enabled")),
                     "slack_user_id": row.get("slack_user_id", "").strip(),
                     "is_active": deleted_at is None and legacy_active(row.get("active")),
@@ -171,7 +171,7 @@ class Command(BaseCommand):
             Attendance.objects.get_or_create(
                 user=user, project=project, start_at=start, end_at=end,
                 defaults={"project_name_snapshot": row.get("project_name") or project.name,
-                          "content": row.get("content", ""),
+                          "work_content": row.get("content", ""),
                           "rate_snapshot": {"migration": "legacy"}},
             )
         counts["attendance"] = Attendance.objects.filter(user__in=users.values()).count() if users else 0
@@ -186,7 +186,7 @@ class Command(BaseCommand):
             if not user or (project_id and not project):
                 raise CommandError(f"一時保存の参照が見つかりません: user={user_id}, project={project_id}")
             AttendanceDraft.objects.update_or_create(user=user, defaults={
-                "project": project, "content": row.get("content", ""),
+                "project": project, "work_content": row.get("content", ""),
                 "start_at": parse_datetime(row.get("start_at")),
                 "end_at": parse_datetime(row.get("end_at")),
             })
@@ -200,7 +200,7 @@ class Command(BaseCommand):
                 # Django account that must use the password-reset flow before login.
                 user = User.objects.create_user(
                     email=email,
-                    full_name=email.split("@", 1)[0][:120] or "管理者",
+                    name=email.split("@", 1)[0][:120] or "管理者",
                     password=secrets.token_urlsafe(48),
                     attendance_enabled=False,
                     is_active=legacy_active(row.get("active")),

@@ -20,7 +20,7 @@ class AttendanceActionTests(TestCase):
         self.user = User.objects.create_user(
             email="intern@example.com",
             password="a-strong-test-password",
-            full_name="テスト利用者",
+            name="テスト利用者",
         )
         self.project = Project.objects.create(
             name="PJ1", hourly_wage=1000, active=True, available_to_all=False
@@ -64,6 +64,7 @@ class AttendanceActionTests(TestCase):
     def test_draft_save_and_load_do_not_store_or_return_password(self):
         self.client.force_login(self.user)
         payload = self.attendance_payload()
+        payload["work_content"] = payload["content"]
         payload.update(action="save_draft", password="secret-from-old-form")
 
         response = self.client.post(self.url, payload, follow=True)
@@ -71,7 +72,7 @@ class AttendanceActionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         draft = AttendanceDraft.objects.get(user=self.user)
         self.assertEqual(draft.project, self.project)
-        self.assertEqual(draft.content, "作業")
+        self.assertEqual(draft.work_content, "作業")
         self.assertNotIn("password", {field.name for field in AttendanceDraft._meta.fields})
         self.assertNotContains(response, "secret-from-old-form")
 

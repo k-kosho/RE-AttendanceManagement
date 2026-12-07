@@ -1,12 +1,35 @@
 """Django settings; production secrets are supplied through environment variables."""
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-change-me")
-DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
-ALLOWED_HOSTS = [host.strip() for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host.strip()]
+
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    value = value.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ImproperlyConfigured(f"{name} must be a boolean value")
+
+
+DEBUG = env_bool("DJANGO_DEBUG", False)
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY.strip() and not DEBUG:
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is false")
+if not DEBUG and len(SECRET_KEY) < 50:
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY must contain at least 50 characters in production")
+
+ALLOWED_HOSTS = [host.strip() for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if host.strip()]
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set when DJANGO_DEBUG is false")
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 
 INSTALLED_APPS = [
@@ -39,19 +62,36 @@ TEMPLATES = [{
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
-if DATABASE_URL.startswith(("postgres://", "postgresql://")):
-    import urllib.parse
-    parsed = urllib.parse.urlparse(DATABASE_URL)
+if DATABASE_URL:
+    parsed = urlsplit(DATABASE_URL)
+    if parsed.scheme not in {"postgres", "postgresql"}:
+        raise ImproperlyConfigured("DATABASE_URL must use PostgreSQL")
+    try:
+        db_name = unquote(parsed.path.lstrip("/"))
+        db_user = unquote(parsed.username or "")
+        db_password = unquote(parsed.password or "")
+        db_host = parsed.hostname
+        db_port = parsed.port or 5432
+    except ValueError as exc:
+        raise ImproperlyConfigured("DATABASE_URL is malformed") from exc
+    if not all((db_name, db_user, db_password, db_host)):
+        raise ImproperlyConfigured("DATABASE_URL must include database, username, password, and host")
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": urllib.parse.unquote(parsed.path.lstrip("/")), "USER": urllib.parse.unquote(parsed.username or ""),
-        "PASSWORD": urllib.parse.unquote(parsed.password or ""), "HOST": parsed.hostname,
-        "PORT": parsed.port or 5432,
+        "NAME": db_name, "USER": db_user, "PASSWORD": db_password,
+        "HOST": db_host, "PORT": db_port,
         "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require" if os.getenv("RENDER") else "prefer")},
         "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
     }}
 else:
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+    if not DEBUG:
+        raise ImproperlyConfigured("DATABASE_URL must be set to a PostgreSQL URL in production")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": os.getenv("SQLITE_DATABASE_NAME") or BASE_DIR / "db.sqlite3",
+        },
+    }
 
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
@@ -82,27 +122,63 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_AGE = 60 * 60 * 12
-SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_HTTPONLY = True
-SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "false").lower() == "true"
+SESSION_COOKIE_HTTPONLY = env_bool("SESSION_COOKIE_HTTPONLY", True)
+SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", not DEBUG)
+CSRF_COOKIE_HTTPONLY = env_bool("CSRF_COOKIE_HTTPONLY", True)
+CSRF_COOKIE_SAMESITE = os.getenv("CSRF_COOKIE_SAMESITE", "Lax")
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", not DEBUG)
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", not DEBUG)
+# Trust the scheme header only because the Django port is not host-published and
+# Caddy overwrites/normalizes X-Forwarded-Proto before forwarding requests.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0" if DEBUG else "3600"))
-SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", not DEBUG)
+SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@example.invalid")
-EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
+EMAIL_REQUIRED = env_bool("EMAIL_REQUIRED", not DEBUG)
+if bool(EMAIL_HOST_USER) != bool(EMAIL_HOST_PASSWORD):
+    raise ImproperlyConfigured("EMAIL_HOST_USER and EMAIL_HOST_PASSWORD must be set together")
+if (EMAIL_HOST_USER or EMAIL_HOST_PASSWORD) and not EMAIL_HOST:
+    raise ImproperlyConfigured("EMAIL_HOST must be set when SMTP credentials are configured")
+if EMAIL_REQUIRED and not EMAIL_HOST:
+    raise ImproperlyConfigured("EMAIL_HOST must be set when EMAIL_REQUIRED is true")
 TAX_PERCENTAGE = os.getenv("TAX_PERCENTAGE", "10")
 SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN", "")
 BILL_CHANNEL_ID = os.getenv("BILL_CHANNEL_ID", "")
 INVOICE_DUE_DAY = int(os.getenv("INVOICE_DUE_DAY", "10"))
-INVOICE_RECIPIENT_NAME = os.getenv("INVOICE_RECIPIENT_NAME", "晃商インターン")
+INVOICE_RECIPIENT_NAME = os.getenv("INVOICE_RECIPIENT_NAME", "請求先サンプル")
+
+# Keep application logs useful without allowing request data, credentials, or
+# exception messages (which may contain user supplied values) into log output.
+ADMINS = []
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"safe_secrets": {"()": "config.logging.SafeLogFilter"}},
+    "formatters": {
+        "safe": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"},
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "filters": ["safe_secrets"],
+            "formatter": "safe",
+        },
+    },
+    "root": {"handlers": ["console"], "level": os.getenv("DJANGO_LOG_LEVEL", "INFO").upper()},
+    "loggers": {
+        "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}

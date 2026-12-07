@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 from django.utils import timezone
 
 
@@ -25,13 +26,20 @@ class AdminExecutionLog(models.Model):
         ordering = ["-started_at"]
         verbose_name = "管理操作ログ"
         verbose_name_plural = "管理操作ログ"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(finished_at__isnull=True) | Q(finished_at__gte=F("started_at")),
+                name="admin_log_finish_after_start",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.action} / {self.status} / {self.started_at:%Y-%m-%d %H:%M}"
 
 
 class AdminBatchLock(models.Model):
-    name = models.CharField(max_length=40, primary_key=True, default="invoice_batch")
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=40, default="invoice_batch", unique=True)
     locked_until = models.DateTimeField(null=True, blank=True)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
 

@@ -11,7 +11,7 @@ from .managers import UserManager
 class User(AbstractBaseUser, PermissionsMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
-    full_name = models.CharField("氏名", max_length=120)
+    name = models.CharField("氏名", max_length=120)
     attendance_enabled = models.BooleanField("勤怠利用可", default=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
@@ -23,10 +23,10 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     objects = UserManager()
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = ["full_name"]
+    REQUIRED_FIELDS = ["name"]
 
     class Meta:
-        ordering = ["full_name", "email"]
+        ordering = ["name", "email"]
         verbose_name = "ユーザー"
         verbose_name_plural = "ユーザー"
         constraints = [models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_user_id")]
@@ -50,16 +50,17 @@ class User(AbstractBaseUser, PermissionsMixin):
         return bool(self.is_active and self.is_admin)
 
     def __str__(self):
-        return f"{self.full_name} <{self.email}>"
+        return f"{self.name} <{self.email}>"
 
     def get_full_name(self):
-        return self.full_name
+        return self.name
 
     def get_short_name(self):
-        return self.full_name
+        return self.name
 
 
 class AdminAllowlist(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="admin_allowlist")
     active = models.BooleanField(default=True)
     memo = models.CharField(max_length=250, blank=True)
@@ -79,7 +80,8 @@ class AdminAllowlist(models.Model):
 
 
 class LoginThrottle(models.Model):
-    email_digest = models.CharField(max_length=64, primary_key=True)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email_digest = models.CharField(max_length=64, unique=True)
     failures = models.PositiveSmallIntegerField(default=0)
     blocked_until = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
