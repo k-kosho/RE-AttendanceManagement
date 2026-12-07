@@ -30,6 +30,7 @@ static/          CSS
 scripts/verify_weasyprint.py 日本語PDF・改ページ確認用サンプル生成
 docs/reverse-proxy-tls.md TLS方式・公開範囲・確認手順
 docs/initial-password-rollout.md 初回パスワード案内テンプレート・移行運用
+docs/password-reset-operations.md パスワードリセットとメール停止時の本人確認・初期化手順
 compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
 compose.prod.yaml 本番向けDjango/Caddy設定
 deploy/Caddyfile TLS終端・Webへのルーティング
@@ -300,7 +301,9 @@ HTTP_PORT=80
 HTTPS_PORT=443
 DB_SSLMODE=disable
 EMAIL_REQUIRED=true
+PASSWORD_RESET_EMAIL_ENABLED=true
 EMAIL_HOST=smtp.example.invalid
+PASSWORD_RESET_TIMEOUT_SECONDS=86400
 DEFAULT_FROM_EMAIL=noreply@example.invalid
 ```
 
@@ -399,10 +402,12 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `SLACK_BOT_TOKEN` | Slack Bot OAuth Token |
 | `BILL_CHANNEL_ID` | 請求書まとめ投稿先チャンネル |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | パスワードリセットメール用SMTP |
-| `EMAIL_REQUIRED` | 本番では`true`。`EMAIL_HOST`未設定時に起動を拒否 |
+| `EMAIL_REQUIRED` | `true`なら`EMAIL_HOST`未設定時に起動を拒否 |
+| `PASSWORD_RESET_EMAIL_ENABLED` | リセットメール送信の有効/無効。`true`では`EMAIL_HOST`を必須にする |
+| `PASSWORD_RESET_TIMEOUT_SECONDS` | リセットURLの有効期間。既定24時間 |
 | `DEFAULT_FROM_EMAIL` | リセットメールの送信者 |
 
-Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、パスワード再設定メールは送れません。
+Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、メールリセットは同じ完了画面を返して送信せず、承認管理者の本人確認付き初期化画面を利用します。運用手順は[パスワードリセット](docs/password-reset-operations.md)を参照してください。
 
 `.env.example`のシークレット欄は空欄です。本番の値は社内Secret管理から注入し、ログ・操作履歴へ認証情報や利用者メールアドレスを含めない設定にしています。Fail-fast確認や権限の確認方法は[シークレット管理手順](docs/secret-management.md)を参照してください。
 

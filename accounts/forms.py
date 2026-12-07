@@ -87,9 +87,10 @@ class PasswordResetRequestForm(PasswordResetForm):
             # submitted address does not match an eligible account.
             return None
         extra_email_context = kwargs.pop("extra_email_context", None) or {}
-        extra_email_context["password_reset_timeout_hours"] = max(
-            1, settings.PASSWORD_RESET_TIMEOUT // 3600
-        )
+        timeout = settings.PASSWORD_RESET_TIMEOUT
+        extra_email_context["password_reset_timeout_hours"] = timeout // 3600
+        extra_email_context["password_reset_timeout_minutes"] = (timeout + 59) // 60
+        extra_email_context["password_reset_timeout_is_whole_hours"] = timeout % 3600 == 0
         kwargs["extra_email_context"] = extra_email_context
         return super().save(*args, **kwargs)
 
