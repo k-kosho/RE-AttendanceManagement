@@ -30,6 +30,7 @@ class WebSecurityTests(TestCase):
             email="secure-user@example.com",
             password=self.password,
             name="セキュリティ確認用",
+            must_change_password=False,
         )
         self.login_url = reverse("user_login")
 

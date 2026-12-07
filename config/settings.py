@@ -46,6 +46,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "accounts.middleware.RejectedAuthenticationSessionMiddleware",
+    "accounts.middleware.MustChangePasswordMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -164,6 +165,15 @@ if (EMAIL_HOST_USER or EMAIL_HOST_PASSWORD) and not EMAIL_HOST:
     raise ImproperlyConfigured("EMAIL_HOST must be set when SMTP credentials are configured")
 if EMAIL_REQUIRED and not EMAIL_HOST:
     raise ImproperlyConfigured("EMAIL_HOST must be set when EMAIL_REQUIRED is true")
+PASSWORD_RESET_EMAIL_ENABLED = env_bool("PASSWORD_RESET_EMAIL_ENABLED", EMAIL_REQUIRED)
+if PASSWORD_RESET_EMAIL_ENABLED and not EMAIL_HOST:
+    raise ImproperlyConfigured("EMAIL_HOST must be set when PASSWORD_RESET_EMAIL_ENABLED is true")
+try:
+    PASSWORD_RESET_TIMEOUT = int(os.getenv("PASSWORD_RESET_TIMEOUT_SECONDS", "86400"))
+except ValueError as exc:
+    raise ImproperlyConfigured("PASSWORD_RESET_TIMEOUT_SECONDS must be an integer") from exc
+if PASSWORD_RESET_TIMEOUT <= 0:
+    raise ImproperlyConfigured("PASSWORD_RESET_TIMEOUT_SECONDS must be greater than zero")
 TAX_PERCENTAGE = os.getenv("TAX_PERCENTAGE", "10")
 SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN", "")
 BILL_CHANNEL_ID = os.getenv("BILL_CHANNEL_ID", "")

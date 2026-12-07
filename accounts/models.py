@@ -53,6 +53,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     slack_user_id = models.CharField(max_length=32, blank=True)
     legacy_id = models.CharField(max_length=120, blank=True, db_index=True)
     password_reset_required = models.BooleanField(default=False)
+    must_change_password = models.BooleanField(default=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
     date_joined = models.DateTimeField(default=timezone.now)
 
@@ -132,6 +133,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         account_state = "|".join(
             (
                 self.password,
+                "password-change-required" if self.must_change_password else "password-current",
                 "active" if self.is_active else "inactive",
                 "deleted" if self.deleted_at is not None else "present",
                 "attendance-enabled" if self.attendance_enabled else "attendance-disabled",

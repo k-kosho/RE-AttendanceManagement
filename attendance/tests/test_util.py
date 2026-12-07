@@ -23,6 +23,7 @@ class AttendanceUtilityTests(TestCase):
             email="intern@example.com",
             password="a-strong-test-password",
             name="テスト利用者",
+            must_change_password=False,
         )
         self.project1 = Project.objects.create(
             name="PJ1", hourly_wage=1000, available_to_all=True

@@ -18,6 +18,7 @@ class UserAuthenticationTests(TestCase):
             email="intern@example.com",
             password=self.password,
             name="テスト利用者",
+            must_change_password=False,
         )
         self.login_url = reverse("user_login")
 
@@ -67,18 +68,21 @@ class UserAuthenticationTests(TestCase):
             password=self.password,
             name="無効アカウント",
             is_active=False,
+            must_change_password=False,
         )
         deleted = User.objects.create_user(
             email="deleted@example.com",
             password=self.password,
             name="削除済みアカウント",
             deleted_at=timezone.now(),
+            must_change_password=False,
         )
         admin_only = User.objects.create_user(
             email="admin-only@example.com",
             password=self.password,
             name="管理者専用アカウント",
             attendance_enabled=False,
+            must_change_password=False,
         )
 
         responses = [

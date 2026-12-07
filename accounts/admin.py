@@ -24,12 +24,13 @@ class ManagedUserAdmin(UserAdmin):
     add_form = AccountCreateForm
     model = User
     ordering = ("email",)
-    list_display = ("email", "name", "attendance_enabled", "is_active", "deleted_at")
-    list_filter = ("attendance_enabled", "is_active")
+    list_display = ("email", "name", "attendance_enabled", "must_change_password", "is_active", "deleted_at")
+    list_filter = ("must_change_password", "attendance_enabled", "is_active")
+    readonly_fields = ("must_change_password",)
     search_fields = ("email", "name", "legacy_id")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("利用者情報", {"fields": ("name", "attendance_enabled", "slack_user_id", "legacy_id", "deleted_at", "password_reset_required")}),
+        ("利用者情報", {"fields": ("name", "attendance_enabled", "must_change_password", "slack_user_id", "legacy_id", "deleted_at", "password_reset_required")}),
         ("状態", {"fields": ("is_active",)}),
         ("日時", {"fields": ("last_login", "date_joined")}),
     )

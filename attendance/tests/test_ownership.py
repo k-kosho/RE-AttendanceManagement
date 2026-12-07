@@ -12,10 +12,12 @@ from projects.models import Project
 class AttendanceOwnershipTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
-            email="owner@example.com", password="test-only-password-123", name="本人"
+            email="owner@example.com", password="test-only-password-123", name="本人",
+            must_change_password=False,
         )
         self.other_user = User.objects.create_user(
-            email="other@example.com", password="test-only-password-123", name="別の人"
+            email="other@example.com", password="test-only-password-123", name="別の人",
+            must_change_password=False,
         )
         self.project = Project.objects.create(name="テストPJ", hourly_wage=1000)
         now = timezone.now()

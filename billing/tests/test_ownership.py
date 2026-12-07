@@ -11,10 +11,12 @@ from operations.models import AdminExecutionLog
 class BillingOwnershipTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
-            email="owner@example.com", password="test-only-password-123", name="本人"
+            email="owner@example.com", password="test-only-password-123", name="本人",
+            must_change_password=False,
         )
         self.other_user = User.objects.create_user(
-            email="other@example.com", password="test-only-password-123", name="別の人"
+            email="other@example.com", password="test-only-password-123", name="別の人",
+            must_change_password=False,
         )
         self.own_profile = UserBillingProfile.objects.create(
             user=self.user,
@@ -70,6 +72,7 @@ class BillingOwnershipTests(TestCase):
             password="test-only-password-123",
             name="管理者",
             attendance_enabled=False,
+            must_change_password=False,
         )
         allowlist = AdminAllowlist.objects.create(user=admin, active=True)
         backup_admin = User.objects.create_user(
@@ -77,6 +80,7 @@ class BillingOwnershipTests(TestCase):
             password="test-only-password-123",
             name="予備管理者",
             attendance_enabled=False,
+            must_change_password=False,
         )
         AdminAllowlist.objects.create(user=backup_admin, active=True)
         admin_client = self.client_class()
