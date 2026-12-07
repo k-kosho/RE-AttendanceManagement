@@ -45,6 +45,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.RejectedAuthenticationSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -121,13 +122,24 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
-SESSION_COOKIE_AGE = 60 * 60 * 12
+try:
+    SESSION_COOKIE_AGE = int(os.getenv("SESSION_COOKIE_AGE_SECONDS", str(60 * 60 * 12)))
+except ValueError as exc:
+    raise ImproperlyConfigured("SESSION_COOKIE_AGE_SECONDS must be an integer") from exc
+if SESSION_COOKIE_AGE <= 0:
+    raise ImproperlyConfigured("SESSION_COOKIE_AGE_SECONDS must be greater than zero")
 SESSION_COOKIE_HTTPONLY = env_bool("SESSION_COOKIE_HTTPONLY", True)
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", not DEBUG)
 CSRF_COOKIE_HTTPONLY = env_bool("CSRF_COOKIE_HTTPONLY", True)
 CSRF_COOKIE_SAMESITE = os.getenv("CSRF_COOKIE_SAMESITE", "Lax")
 CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", not DEBUG)
+for cookie_name, same_site in (
+    ("SESSION_COOKIE_SAMESITE", SESSION_COOKIE_SAMESITE),
+    ("CSRF_COOKIE_SAMESITE", CSRF_COOKIE_SAMESITE),
+):
+    if same_site not in {"Lax", "Strict", "None"}:
+        raise ImproperlyConfigured(f"{cookie_name} must be Lax, Strict, or None")
 SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", not DEBUG)
 # Trust the scheme header only because the Django port is not host-published and
 # Caddy overwrites/normalizes X-Forwarded-Proto before forwarding requests.

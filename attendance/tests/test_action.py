@@ -43,6 +43,19 @@ class AttendanceActionTests(TestCase):
 
         self.assertRedirects(response, f"/login/?next={self.url}", fetch_redirect_response=False)
 
+    def test_project_name_is_html_escaped_in_attendance_form(self):
+        payload = '<img src=x onerror=alert(1)>'
+        self.project.name = payload
+        self.project.available_to_all = True
+        self.project.save(update_fields=["name", "available_to_all"])
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "&lt;img src=x onerror=alert(1)&gt;")
+        self.assertNotContains(response, payload)
+
     def test_unassigned_project_is_rejected_server_side(self):
         other_project = Project.objects.create(
             name="PJ2", hourly_wage=2000, active=True, available_to_all=False

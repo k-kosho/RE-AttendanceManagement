@@ -387,6 +387,7 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `PROXY_BIND_ADDRESS` | Caddy公開ポートをbindするホストIPv4。ローカルは`127.0.0.1`、本番は承認済み公開範囲に合わせる |
 | `HTTP_PORT`, `HTTPS_PORT` | ホスト側のCaddy公開ポート。Django/DBポートは公開しない |
 | `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | CookieをHTTPS接続に限定する設定。本番では既定で有効 |
+| `SESSION_COOKIE_AGE_SECONDS` | ログインセッションの有効期間（秒）。既定値は12時間（`43200`） |
 | `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_HTTPONLY` | JavaScriptからCookieを読めるかの設定。既定で有効 |
 | `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_SAMESITE` | CookieのSameSiteポリシー。既定は`Lax` |
 | `SECURE_SSL_REDIRECT` | HTTPSへリダイレクト。本番では既定で有効 |

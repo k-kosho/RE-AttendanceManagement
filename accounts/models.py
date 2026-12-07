@@ -1,10 +1,12 @@
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .managers import UserManager
 
@@ -125,6 +127,30 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def get_short_name(self):
         return self.name
+
+    def _account_session_auth_hash(self, secret):
+        account_state = "|".join(
+            (
+                self.password,
+                "active" if self.is_active else "inactive",
+                "deleted" if self.deleted_at is not None else "present",
+                "attendance-enabled" if self.attendance_enabled else "attendance-disabled",
+            )
+        )
+        return salted_hmac(
+            "accounts.User.get_session_auth_hash",
+            account_state,
+            secret=secret,
+            algorithm="sha256",
+        ).hexdigest()
+
+    def get_session_auth_hash(self):
+        """Invalidate sessions when password or account access changes."""
+        return self._account_session_auth_hash(settings.SECRET_KEY)
+
+    def get_session_auth_fallback_hash(self):
+        for fallback_secret in settings.SECRET_KEY_FALLBACKS:
+            yield self._account_session_auth_hash(fallback_secret)
 
 
 class AdminAllowlist(models.Model):
