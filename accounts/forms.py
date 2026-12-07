@@ -6,6 +6,10 @@ from .models import User
 
 
 class EmailAuthenticationForm(AuthenticationForm):
+    error_messages = {
+        "invalid_login": "メールアドレスまたはパスワードを確認してください",
+        "inactive": "メールアドレスまたはパスワードを確認してください",
+    }
     username = forms.EmailField(label="メールアドレス", widget=forms.EmailInput(attrs={"autocomplete": "username"}))
     password = forms.CharField(label="パスワード", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
 

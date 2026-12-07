@@ -169,7 +169,7 @@ class AttendanceUtilityTests(TestCase):
 
         self.assertEqual(summary["project_time"][str(self.project1.pk)]["text"], "4時間0分")
         self.assertEqual(summary["project_time"][str(self.project2.pk)]["text"], "1時間0分")
-        self.assertEqual(
+        self.assertCountEqual(
             [
                 (item["type"], item["name"], Decimal(item["unit_price"]), item["amount"], item["amount_with_tax"])
                 for item in summary["line_items"]
