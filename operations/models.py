@@ -1,7 +1,7 @@
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
@@ -32,6 +32,15 @@ class AdminExecutionLog(models.Model):
                 name="admin_log_finish_after_start",
             ),
         ]
+
+    @classmethod
+    @transaction.atomic
+    def record_completed(cls, **kwargs):
+        """Create a completed log without violating finish-after-start ordering."""
+        entry = cls.objects.create(finished_at=None, **kwargs)
+        entry.finished_at = timezone.now()
+        entry.save(update_fields=["finished_at"])
+        return entry
 
     def __str__(self):
         return f"{self.action} / {self.status} / {self.started_at:%Y-%m-%d %H:%M}"

@@ -48,7 +48,13 @@ def batch_lock(operator):
 
 
 def _write_log(operator, action, period, status, message):
-    return AdminExecutionLog.objects.create(operator=operator, action=action, period=period, status=status, message=message[:10000], finished_at=timezone.now())
+    return AdminExecutionLog.record_completed(
+        operator=operator,
+        action=action,
+        period=period,
+        status=status,
+        message=message[:10000],
+    )
 
 
 @admin_required

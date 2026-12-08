@@ -260,10 +260,11 @@ docker compose down -v
 
 ## テスト
 
-勤怠の認可、一時保存、重複判定、月跨ぎ集計、時給増分・手当・税額のテストはDjango TestCaseで管理します。
+認証（メール正規化、PBKDF2ハッシュ、権限拒否、DBセッション、ログアウト、試行制限）と勤怠の認可・一時保存・重複判定・集計はDjango TestCaseで管理します。
 
 ```sh
-docker compose exec web python manage.py test attendance.tests
+docker compose exec web python manage.py test accounts.tests
+docker compose exec web python manage.py test
 ```
 
 ## Composeによる検証・本番運用

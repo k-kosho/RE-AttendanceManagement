@@ -62,36 +62,44 @@ def _replace_primary_key(apps, schema_editor, app_label, model_name, use_uuid, o
     attributes["Meta"] = meta
     temporary_model = type(f"{model_name}PKSwap{uuid.uuid4().hex}", (models.Model,), attributes)
 
-    with schema_editor.connection.constraint_checks_disabled():
-        schema_editor.create_model(temporary_model)
+    try:
+        with schema_editor.connection.constraint_checks_disabled():
+            schema_editor.create_model(temporary_model)
 
-        pending = []
-        batch_size = 500
-        for row in old_model.objects.using(alias).iterator(chunk_size=batch_size):
-            values = {
-                field.attname: getattr(row, field.attname)
-                for field in old_options.local_fields
-                if not field.primary_key and (use_uuid or field.name != original_pk_name)
-            }
-            if use_uuid and old_options.pk.name != "id":
-                values[old_options.pk.name] = getattr(row, old_options.pk.attname)
-            elif not use_uuid and original_pk_name != "id":
-                values[original_pk_name] = getattr(row, original_pk_name)
-            pending.append(temporary_model(**values))
-            if len(pending) >= batch_size:
+            pending = []
+            batch_size = 500
+            for row in old_model.objects.using(alias).iterator(chunk_size=batch_size):
+                values = {
+                    field.attname: getattr(row, field.attname)
+                    for field in old_options.local_fields
+                    if not field.primary_key and (use_uuid or field.name != original_pk_name)
+                }
+                if use_uuid and old_options.pk.name != "id":
+                    values[old_options.pk.name] = getattr(row, old_options.pk.attname)
+                elif not use_uuid and original_pk_name != "id":
+                    values[original_pk_name] = getattr(row, original_pk_name)
+                pending.append(temporary_model(**values))
+                if len(pending) >= batch_size:
+                    temporary_model.objects.using(alias).bulk_create(pending, batch_size=batch_size)
+                    pending.clear()
+            if pending:
                 temporary_model.objects.using(alias).bulk_create(pending, batch_size=batch_size)
-                pending.clear()
-        if pending:
-            temporary_model.objects.using(alias).bulk_create(pending, batch_size=batch_size)
 
-        schema_editor.delete_model(old_model)
-        schema_editor.alter_db_table(temporary_model, temporary_table, original_table)
-        temporary_model._meta.db_table = original_table
+            schema_editor.delete_model(old_model)
+            schema_editor.alter_db_table(temporary_model, temporary_table, original_table)
+            temporary_model._meta.db_table = original_table
 
-        for constraint in old_options.constraints:
-            schema_editor.add_constraint(temporary_model, copy.deepcopy(constraint))
-        for index in old_options.indexes:
-            schema_editor.add_index(temporary_model, copy.deepcopy(index))
+            for constraint in old_options.constraints:
+                schema_editor.add_constraint(temporary_model, copy.deepcopy(constraint))
+            for index in old_options.indexes:
+                schema_editor.add_index(temporary_model, copy.deepcopy(index))
+    finally:
+        # Dynamic migration models are registered globally by Django's model
+        # metaclass. Remove them after the table swap so test and command
+        # processes don't see duplicate models for the original table.
+        registry = temporary_model._meta.apps
+        registry.all_models[app_label].pop(temporary_model._meta.model_name, None)
+        registry.clear_cache()
 
 
 def accounts_adminallowlist_to_uuid(apps, schema_editor):

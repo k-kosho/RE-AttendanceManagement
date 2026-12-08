@@ -2,10 +2,43 @@ import uuid
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import PermissionsMixin
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
 from django.utils import timezone
 
 from .managers import UserManager
+
+
+def _ensure_another_active_admin(*, exclude_allowlist_id=None, exclude_user_id=None, lock=False):
+    queryset = AdminAllowlist.objects.filter(
+        active=True,
+        user__is_active=True,
+        user__deleted_at__isnull=True,
+    )
+    if lock:
+        active_admins = list(queryset.order_by("pk").select_for_update().values_list("pk", "user_id"))
+    else:
+        active_admins = list(queryset.values_list("pk", "user_id"))
+    remaining_admins = [
+        (allowlist_id, user_id)
+        for allowlist_id, user_id in active_admins
+        if allowlist_id != exclude_allowlist_id and user_id != exclude_user_id
+    ]
+    if not remaining_admins:
+        raise ValidationError("最後の有効な管理者は無効化・削除できません")
+
+
+def has_other_active_admin(*, exclude_allowlist_id=None, exclude_user_id=None):
+    queryset = AdminAllowlist.objects.filter(
+        active=True,
+        user__is_active=True,
+        user__deleted_at__isnull=True,
+    )
+    if exclude_allowlist_id is not None:
+        queryset = queryset.exclude(pk=exclude_allowlist_id)
+    if exclude_user_id is not None:
+        queryset = queryset.exclude(user_id=exclude_user_id)
+    return queryset.exists()
 
 
 class User(AbstractBaseUser, PermissionsMixin):
@@ -33,7 +66,42 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def save(self, *args, **kwargs):
         self.email = self.email.strip().lower()
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            if self.pk and (not self.is_active or self.deleted_at is not None):
+                was_active_admin = AdminAllowlist.objects.filter(
+                    user_id=self.pk,
+                    active=True,
+                    user__is_active=True,
+                    user__deleted_at__isnull=True,
+                ).exists()
+                if was_active_admin:
+                    _ensure_another_active_admin(exclude_user_id=self.pk, lock=True)
+            super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        if not self.pk or (self.is_active and self.deleted_at is None):
+            return
+        was_active_admin = AdminAllowlist.objects.filter(
+            user_id=self.pk,
+            active=True,
+            user__is_active=True,
+            user__deleted_at__isnull=True,
+        ).exists()
+        if was_active_admin:
+            _ensure_another_active_admin(exclude_user_id=self.pk)
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        was_active_admin = AdminAllowlist.objects.filter(
+            user_id=self.pk,
+            active=True,
+            user__is_active=True,
+            user__deleted_at__isnull=True,
+        ).exists()
+        if was_active_admin:
+            _ensure_another_active_admin(exclude_user_id=self.pk, lock=True)
+        return super().delete(*args, **kwargs)
 
     @property
     def is_admin(self):
@@ -73,10 +141,38 @@ class AdminAllowlist(models.Model):
     def __str__(self):
         return f"{self.user.email} ({'有効' if self.active else '無効'})"
 
+    def clean(self):
+        super().clean()
+        if not self.pk:
+            return
+        current = type(self).objects.filter(pk=self.pk).select_related("user").first()
+        if not current:
+            return
+        current_is_admin = current.active and current.user.is_active and current.user.deleted_at is None
+        resulting_user_is_admin = self.user.is_active and self.user.deleted_at is None
+        if current_is_admin and not (self.active and resulting_user_is_admin):
+            _ensure_another_active_admin(exclude_allowlist_id=self.pk)
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
+        current = None
+        if self.pk:
+            current = type(self).objects.filter(pk=self.pk).select_related("user").first()
+        current_is_admin = bool(current and current.active and current.user.is_active and current.user.deleted_at is None)
+        resulting_user_is_admin = self.user.is_active and self.user.deleted_at is None
+        if current_is_admin and not (self.active and resulting_user_is_admin):
+            _ensure_another_active_admin(exclude_allowlist_id=self.pk, lock=True)
         self.user.is_staff = self.active
         self.user.save(update_fields=["is_staff"])
         super().save(*args, **kwargs)
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        if self.active and self.user.is_active and self.user.deleted_at is None:
+            _ensure_another_active_admin(exclude_allowlist_id=self.pk, lock=True)
+        self.user.is_staff = False
+        self.user.save(update_fields=["is_staff"])
+        return super().delete(*args, **kwargs)
 
 
 class LoginThrottle(models.Model):
