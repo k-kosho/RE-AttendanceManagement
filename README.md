@@ -1,4 +1,4 @@
-# 勤怠管理システム
+# 勤怠管理システムーなるるんシステム
 
 Google Apps Script版からDjangoへ移行中の勤怠・請求書管理システムです。利用者16人と管理者を対象に、Django Templatesの画面、PostgreSQL、Slack Web APIで構成します。
 
