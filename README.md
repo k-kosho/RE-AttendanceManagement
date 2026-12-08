@@ -4,9 +4,10 @@ Google Apps Script版からDjangoへ移行中の勤怠・請求書管理シス�
 
 ## 機能
 
-- 利用者ログイン(`/login/`)と管理者ログイン(`/management/login/`)。同じDjango認証基盤を使い、利用者は勤怠利用フラグ、管理者はDBの許可リストで権限を判定します。
+- 利用者ログインはDjangoのメール・パスワード認証、管理者ログインはGoogle Workspace認証を設計方針とし、管理者権限はDBの許可リストで判定します。Google Workspaceログインは現行コードでは未実装です。
 - PBKDF2-SHA256によるパスワードハッシュ、12時間のDBセッション、Secure/HttpOnly/SameSite Cookie、CSRF保護。
 - ログイン失敗は5回で15分間一時制限します。
+- Djangoパスワードを使う利用者は初回ログイン後に変更必須です。管理者専用アカウントはGoogle Workspace認証の対象です。
 - 勤怠のPJ割当検証、一時保存、月跨ぎを含む同一利用者の時間重複検査。
 - 月次実績、時給増分と役職手当の計算。
 - 通常/インボイス請求PDFの発行、版管理付き再発行、本人・管理者のダウンロード、指定月PDFのZIP回収。
@@ -28,6 +29,8 @@ templates/       Django画面とPDF帳票
 static/          CSS
 scripts/verify_weasyprint.py 日本語PDF・改ページ確認用サンプル生成
 docs/reverse-proxy-tls.md TLS方式・公開範囲・確認手順
+docs/initial-password-rollout.md 初回パスワード案内テンプレート・移行運用
+docs/password-reset-operations.md パスワードリセットとメール停止時の本人確認・初期化手順
 compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
 compose.prod.yaml 本番向けDjango/Caddy設定
 deploy/Caddyfile TLS終端・Webへのルーティング
@@ -170,7 +173,7 @@ docker compose exec web python manage.py migrate --check
 docker compose exec -it web python manage.py bootstrap_admin admin@example.com --name '管理者'
 ```
 
-このコマンドは実行中のWebコンテナ内でDjango管理者アカウントをDBへ登録し、パスワードを対話入力します。パスワードは12文字以上です。初期管理者は勤怠利用者ではなく管理画面用アカウントとして作られます。
+このコマンドは実行中のWebコンテナ内でDjango管理者アカウントをDBへ登録し、パスワードを対話入力します。パスワードは12文字以上です。初期管理者は勤怠利用者ではなく管理画面用アカウントとして作られます。このDjangoパスワードログインは現在の開発用実装です。Google Workspaceログインは未実装のため、本番の管理者認証としてはまだ利用できません。
 
 ### 5. 起動状態と画面を確認する
 
@@ -216,7 +219,7 @@ python3 -m venv .venv
 ./scripts/run-local-wsl.sh
 ```
 
-このスクリプトは`DATABASE_URL`を空にしてSQLiteを選び、開発用設定で起動します。初期管理者のメールアドレスは`admin@example.com`です。初回は管理者パスワードを対話入力します（入力中は画面に表示されません）。必要なら起動前に`LOCAL_ADMIN_EMAIL`と`LOCAL_ADMIN_NAME`を設定して変更できます。既に同じメールアドレスの管理者がいる場合、パスワードは変更せず、そのままサーバーを起動します。
+このスクリプトは`DATABASE_URL`を空にしてSQLiteを選び、開発用設定で起動します。初期管理者のメールアドレスは`admin@example.com`です。初回は開発環境用の管理者パスワードを対話入力します（入力中は画面に表示されません）。必要なら起動前に`LOCAL_ADMIN_EMAIL`と`LOCAL_ADMIN_NAME`を設定して変更できます。既に同じメールアドレスの管理者がいる場合、パスワードは変更せず、そのままサーバーを起動します。
 
 同じスクリプトを8000番で使う場合は、8000番を使っているDocker ComposeのWebコンテナを停止してから実行します。ポートが空いていれば、他の開発者もこの方法で`localhost:8000`から確認できます。
 
@@ -298,7 +301,9 @@ HTTP_PORT=80
 HTTPS_PORT=443
 DB_SSLMODE=disable
 EMAIL_REQUIRED=true
+PASSWORD_RESET_EMAIL_ENABLED=true
 EMAIL_HOST=smtp.example.invalid
+PASSWORD_RESET_TIMEOUT_SECONDS=86400
 DEFAULT_FROM_EMAIL=noreply@example.invalid
 ```
 
@@ -362,9 +367,9 @@ CSVエクスポートから既存データを取り込む場合は、個人情�
 - `attendance_drafts.csv`: `user_id,project_id,content,start_at,end_at` (ISO 8601日時、すべての項目は空欄可)
 - `admin_whitelist.csv`: `email,active,memo`
 
-任意CSVは省略できます。旧SHA-256パスワードは取り込みません。新規に移行したアカウントには推測不能な一時パスワードを設定し、`password_reset_required`を有効にします。利用開始前にSMTPを設定し、利用者がパスワード再設定メールを受け取れることを確認してください。
+任意CSVは省略できます。旧SHA-256パスワードは取り込みません。新規に移行した利用者アカウントは初回パスワード変更が必要な状態で作成します。初期パスワードの設定と案内、未変更者のフォローは[初回パスワード移行手順](docs/initial-password-rollout.md)に従ってください。
 
-`admin_whitelist.csv`に含まれるメールアドレスが`users.csv`にない場合は、勤怠利用不可の管理者専用アカウントを作成します。その管理者も初回ログイン前にパスワード再設定が必要です。
+`admin_whitelist.csv`に含まれるメールアドレスが`users.csv`にない場合は、勤怠利用不可の管理者専用アカウントを作成します。管理者のGoogle Workspace認証は別途準備してください。
 
 ```sh
 python manage.py import_legacy_csv /secure/path/to/csv
@@ -387,6 +392,7 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `PROXY_BIND_ADDRESS` | Caddy公開ポートをbindするホストIPv4。ローカルは`127.0.0.1`、本番は承認済み公開範囲に合わせる |
 | `HTTP_PORT`, `HTTPS_PORT` | ホスト側のCaddy公開ポート。Django/DBポートは公開しない |
 | `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | CookieをHTTPS接続に限定する設定。本番では既定で有効 |
+| `SESSION_COOKIE_AGE_SECONDS` | ログインセッションの有効期間（秒）。既定値は12時間（`43200`） |
 | `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_HTTPONLY` | JavaScriptからCookieを読めるかの設定。既定で有効 |
 | `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_SAMESITE` | CookieのSameSiteポリシー。既定は`Lax` |
 | `SECURE_SSL_REDIRECT` | HTTPSへリダイレクト。本番では既定で有効 |
@@ -396,10 +402,12 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `SLACK_BOT_TOKEN` | Slack Bot OAuth Token |
 | `BILL_CHANNEL_ID` | 請求書まとめ投稿先チャンネル |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | パスワードリセットメール用SMTP |
-| `EMAIL_REQUIRED` | 本番では`true`。`EMAIL_HOST`未設定時に起動を拒否 |
+| `EMAIL_REQUIRED` | `true`なら`EMAIL_HOST`未設定時に起動を拒否 |
+| `PASSWORD_RESET_EMAIL_ENABLED` | リセットメール送信の有効/無効。`true`では`EMAIL_HOST`を必須にする |
+| `PASSWORD_RESET_TIMEOUT_SECONDS` | リセットURLの有効期間。既定24時間 |
 | `DEFAULT_FROM_EMAIL` | リセットメールの送信者 |
 
-Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、パスワード再設定メールは送れません。
+Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、メールリセットは同じ完了画面を返して送信せず、承認管理者の本人確認付き初期化画面を利用します。運用手順は[パスワードリセット](docs/password-reset-operations.md)を参照してください。
 
 `.env.example`のシークレット欄は空欄です。本番の値は社内Secret管理から注入し、ログ・操作履歴へ認証情報や利用者メールアドレスを含めない設定にしています。Fail-fast確認や権限の確認方法は[シークレット管理手順](docs/secret-management.md)を参照してください。
 

@@ -45,6 +45,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.RejectedAuthenticationSessionMiddleware",
+    "accounts.middleware.MustChangePasswordMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -121,13 +123,24 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
-SESSION_COOKIE_AGE = 60 * 60 * 12
+try:
+    SESSION_COOKIE_AGE = int(os.getenv("SESSION_COOKIE_AGE_SECONDS", str(60 * 60 * 12)))
+except ValueError as exc:
+    raise ImproperlyConfigured("SESSION_COOKIE_AGE_SECONDS must be an integer") from exc
+if SESSION_COOKIE_AGE <= 0:
+    raise ImproperlyConfigured("SESSION_COOKIE_AGE_SECONDS must be greater than zero")
 SESSION_COOKIE_HTTPONLY = env_bool("SESSION_COOKIE_HTTPONLY", True)
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", not DEBUG)
 CSRF_COOKIE_HTTPONLY = env_bool("CSRF_COOKIE_HTTPONLY", True)
 CSRF_COOKIE_SAMESITE = os.getenv("CSRF_COOKIE_SAMESITE", "Lax")
 CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", not DEBUG)
+for cookie_name, same_site in (
+    ("SESSION_COOKIE_SAMESITE", SESSION_COOKIE_SAMESITE),
+    ("CSRF_COOKIE_SAMESITE", CSRF_COOKIE_SAMESITE),
+):
+    if same_site not in {"Lax", "Strict", "None"}:
+        raise ImproperlyConfigured(f"{cookie_name} must be Lax, Strict, or None")
 SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", not DEBUG)
 # Trust the scheme header only because the Django port is not host-published and
 # Caddy overwrites/normalizes X-Forwarded-Proto before forwarding requests.
@@ -152,6 +165,15 @@ if (EMAIL_HOST_USER or EMAIL_HOST_PASSWORD) and not EMAIL_HOST:
     raise ImproperlyConfigured("EMAIL_HOST must be set when SMTP credentials are configured")
 if EMAIL_REQUIRED and not EMAIL_HOST:
     raise ImproperlyConfigured("EMAIL_HOST must be set when EMAIL_REQUIRED is true")
+PASSWORD_RESET_EMAIL_ENABLED = env_bool("PASSWORD_RESET_EMAIL_ENABLED", EMAIL_REQUIRED)
+if PASSWORD_RESET_EMAIL_ENABLED and not EMAIL_HOST:
+    raise ImproperlyConfigured("EMAIL_HOST must be set when PASSWORD_RESET_EMAIL_ENABLED is true")
+try:
+    PASSWORD_RESET_TIMEOUT = int(os.getenv("PASSWORD_RESET_TIMEOUT_SECONDS", "86400"))
+except ValueError as exc:
+    raise ImproperlyConfigured("PASSWORD_RESET_TIMEOUT_SECONDS must be an integer") from exc
+if PASSWORD_RESET_TIMEOUT <= 0:
+    raise ImproperlyConfigured("PASSWORD_RESET_TIMEOUT_SECONDS must be greater than zero")
 TAX_PERCENTAGE = os.getenv("TAX_PERCENTAGE", "10")
 SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN", "")
 BILL_CHANNEL_ID = os.getenv("BILL_CHANNEL_ID", "")
