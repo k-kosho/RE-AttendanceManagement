@@ -1,5 +1,6 @@
 """Django settings; production secrets are supplied through environment variables."""
 import os
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -152,6 +153,50 @@ if (EMAIL_HOST_USER or EMAIL_HOST_PASSWORD) and not EMAIL_HOST:
     raise ImproperlyConfigured("EMAIL_HOST must be set when SMTP credentials are configured")
 if EMAIL_REQUIRED and not EMAIL_HOST:
     raise ImproperlyConfigured("EMAIL_HOST must be set when EMAIL_REQUIRED is true")
+GOOGLE_WORKSPACE_LOGIN_ENABLED = env_bool("GOOGLE_WORKSPACE_LOGIN_ENABLED", default=not DEBUG)
+GOOGLE_WORKSPACE_CLIENT_ID = os.getenv("GOOGLE_WORKSPACE_CLIENT_ID", "").strip()
+GOOGLE_WORKSPACE_CLIENT_SECRET = os.getenv("GOOGLE_WORKSPACE_CLIENT_SECRET", "").strip()
+GOOGLE_WORKSPACE_REDIRECT_URI = os.getenv("GOOGLE_WORKSPACE_REDIRECT_URI", "").strip()
+GOOGLE_WORKSPACE_HOSTED_DOMAINS = tuple(
+    domain.strip().lower()
+    for domain in os.getenv("GOOGLE_WORKSPACE_HOSTED_DOMAINS", "").split(",")
+    if domain.strip()
+)
+if not DEBUG and not GOOGLE_WORKSPACE_LOGIN_ENABLED:
+    raise ImproperlyConfigured("GOOGLE_WORKSPACE_LOGIN_ENABLED must be true in production")
+if GOOGLE_WORKSPACE_LOGIN_ENABLED:
+    required_google_settings = {
+        "GOOGLE_WORKSPACE_CLIENT_ID": GOOGLE_WORKSPACE_CLIENT_ID,
+        "GOOGLE_WORKSPACE_CLIENT_SECRET": GOOGLE_WORKSPACE_CLIENT_SECRET,
+        "GOOGLE_WORKSPACE_REDIRECT_URI": GOOGLE_WORKSPACE_REDIRECT_URI,
+        "GOOGLE_WORKSPACE_HOSTED_DOMAINS": GOOGLE_WORKSPACE_HOSTED_DOMAINS,
+    }
+    missing_google_settings = [name for name, value in required_google_settings.items() if not value]
+    if missing_google_settings:
+        raise ImproperlyConfigured(
+            "Google Workspace login requires: " + ", ".join(missing_google_settings)
+        )
+    domain_pattern = re.compile(
+        r"(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z"
+    )
+    if any(not domain_pattern.fullmatch(domain) for domain in GOOGLE_WORKSPACE_HOSTED_DOMAINS):
+        raise ImproperlyConfigured("GOOGLE_WORKSPACE_HOSTED_DOMAINS contains an invalid domain")
+    google_redirect = urlsplit(GOOGLE_WORKSPACE_REDIRECT_URI)
+    local_host = google_redirect.hostname in {"localhost", "127.0.0.1", "::1"}
+    if (
+        google_redirect.scheme not in {"https", "http"}
+        or not google_redirect.netloc
+        or google_redirect.username
+        or google_redirect.password
+        or google_redirect.path != "/management/login/google/callback/"
+        or google_redirect.query
+        or google_redirect.fragment
+        or (not DEBUG and google_redirect.scheme != "https")
+        or (google_redirect.scheme == "http" and not (DEBUG and local_host))
+    ):
+        raise ImproperlyConfigured(
+            "GOOGLE_WORKSPACE_REDIRECT_URI must be HTTPS (localhost HTTP is allowed in development)"
+        )
 TAX_PERCENTAGE = os.getenv("TAX_PERCENTAGE", "10")
 SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN", "")
 BILL_CHANNEL_ID = os.getenv("BILL_CHANNEL_ID", "")

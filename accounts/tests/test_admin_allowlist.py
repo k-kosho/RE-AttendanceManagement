@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import AdminAllowlist, User
+from accounts.tests.helpers import force_google_workspace_admin
 from billing.models import Invoice
 from operations.models import AdminExecutionLog
 
@@ -25,7 +26,7 @@ class AdminAllowlistAuthorizationTests(TestCase):
 
     def test_active_allowlisted_user_can_access_admin_views(self):
         admin_user, _ = self.create_admin("admin@example.com")
-        self.client.force_login(admin_user)
+        force_google_workspace_admin(self.client, admin_user)
 
         self.assertEqual(self.client.get(reverse("management_dashboard")).status_code, 200)
         self.assertEqual(self.client.get("/management/db/").status_code, 200)
@@ -70,7 +71,7 @@ class AdminAllowlistAuthorizationTests(TestCase):
             sequence=1,
             pdf=b"synthetic-pdf",
         )
-        self.client.force_login(admin_user)
+        force_google_workspace_admin(self.client, admin_user)
 
         self.assertEqual(self.client.get(reverse("management_dashboard")).status_code, 200)
         self.assertEqual(self.client.get(reverse("invoice_download", args=[invoice.pk])).status_code, 200)
@@ -88,7 +89,7 @@ class AdminAllowlistAuthorizationTests(TestCase):
 
     def test_last_active_admin_cannot_disable_or_delete_own_allowlist(self):
         admin_user, allowlist = self.create_admin("admin@example.com")
-        self.client.force_login(admin_user)
+        force_google_workspace_admin(self.client, admin_user)
         change_url = reverse(
             "management_admin:accounts_adminallowlist_change",
             args=[allowlist.pk],
@@ -119,7 +120,7 @@ class AdminAllowlistAuthorizationTests(TestCase):
     def test_allowlist_changes_are_written_to_admin_execution_log(self):
         operator, _ = self.create_admin("operator@example.com")
         target, target_allowlist = self.create_admin("target@example.com")
-        self.client.force_login(operator)
+        force_google_workspace_admin(self.client, operator)
         change_url = reverse(
             "management_admin:accounts_adminallowlist_change",
             args=[target_allowlist.pk],

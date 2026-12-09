@@ -4,7 +4,7 @@ Google Apps Script版からDjangoへ移行中の勤怠・請求書管理シス�
 
 ## 機能
 
-- 利用者ログイン(`/login/`)と管理者ログイン(`/management/login/`)。同じDjango認証基盤を使い、利用者は勤怠利用フラグ、管理者はDBの許可リストで権限を判定します。
+- 利用者ログイン(`/login/`)はDjangoのメール・パスワード認証、管理者ログイン(`/management/login/`)はGoogle Workspace OpenID Connect認証です。Googleで本人確認した後、DBの許可リストを毎リクエスト照合します。管理者ログインにDjangoパスワード認証の代替経路はありません。
 - PBKDF2-SHA256によるパスワードハッシュ、12時間のDBセッション、Secure/HttpOnly/SameSite Cookie、CSRF保護。
 - ログイン失敗は5回で15分間一時制限します。
 - 勤怠のPJ割当検証、一時保存、月跨ぎを含む同一利用者の時間重複検査。
@@ -28,6 +28,7 @@ templates/       Django画面とPDF帳票
 static/          CSS
 scripts/verify_weasyprint.py 日本語PDF・改ページ確認用サンプル生成
 docs/reverse-proxy-tls.md TLS方式・公開範囲・確認手順
+docs/google-workspace-auth.md 管理者Google Workspace認証の設定・確認手順
 compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
 compose.prod.yaml 本番向けDjango/Caddy設定
 deploy/Caddyfile TLS終端・Webへのルーティング
@@ -170,7 +171,9 @@ docker compose exec web python manage.py migrate --check
 docker compose exec -it web python manage.py bootstrap_admin admin@example.com --name '管理者'
 ```
 
-このコマンドは実行中のWebコンテナ内でDjango管理者アカウントをDBへ登録し、パスワードを対話入力します。パスワードは12文字以上です。初期管理者は勤怠利用者ではなく管理画面用アカウントとして作られます。
+このコマンドは管理者用アカウントをDBへ登録し、AdminAllowlistへ追加します。Workspace専用アカウントにはDjangoパスワードを設定しません。管理画面へログインするにはGoogle OAuthクライアントの設定と許可されたWorkspaceドメインが必要です。既存の勤怠利用者と同じメールを指定した場合は、同一Userアカウントに管理者権限を追加します。
+
+Google Cloud ConsoleでOAuthクライアント（ウェブアプリケーション）を作り、承認済みリダイレクトURIへアプリのコールバックURLを登録します。必要なスコープは`openid email profile`です。本番のClient SecretはクラウドのSecret設定に保存し、Workspace管理者のMFAは組織ポリシーで必須にしてください。詳しくは[Google Workspace管理者ログイン](docs/google-workspace-auth.md)を参照してください。
 
 ### 5. 起動状態と画面を確認する
 
@@ -193,7 +196,7 @@ docker compose logs -f --tail=100 proxy web db
 | URL | 確認内容 |
 |---|---|
 | `http://localhost:8000/health/` | `ok`が表示され、Caddy経由でWebが応答している |
-| `http://localhost:8000/management/login/` | 初期管理者でログインできる |
+| `http://localhost:8000/management/login/` | Google Workspaceログイン画面が表示される（OAuth設定が必要） |
 | `http://localhost:8000/management/` | 管理ダッシュボードが開く |
 | `http://localhost:8000/management/db/` | Django管理画面が開く |
 
@@ -216,7 +219,7 @@ python3 -m venv .venv
 ./scripts/run-local-wsl.sh
 ```
 
-このスクリプトは`DATABASE_URL`を空にしてSQLiteを選び、開発用設定で起動します。初期管理者のメールアドレスは`admin@example.com`です。初回は管理者パスワードを対話入力します（入力中は画面に表示されません）。必要なら起動前に`LOCAL_ADMIN_EMAIL`と`LOCAL_ADMIN_NAME`を設定して変更できます。既に同じメールアドレスの管理者がいる場合、パスワードは変更せず、そのままサーバーを起動します。
+このスクリプトは`DATABASE_URL`を空にしてSQLiteを選び、開発用設定で起動します。初期管理者のメールアドレスは`admin@example.com`です。管理者はDjangoパスワードを持ちません。実際のGoogleログインを試す場合は、起動前にGoogle OAuth開発用クライアントの環境変数を設定し、`GOOGLE_WORKSPACE_LOGIN_ENABLED=true`にします。コールバックURLは起動ポートに合わせます（既定の8001なら`http://localhost:8001/management/login/google/callback/`）。必要なら`LOCAL_ADMIN_EMAIL`と`LOCAL_ADMIN_NAME`を設定して管理者メール・表示名を変更できます。既に同じメールアドレスの管理者がいる場合はそのアカウントを許可リストへ登録します。
 
 同じスクリプトを8000番で使う場合は、8000番を使っているDocker ComposeのWebコンテナを停止してから実行します。ポートが空いていれば、他の開発者もこの方法で`localhost:8000`から確認できます。
 
@@ -230,7 +233,7 @@ LOCAL_PORT=8000 ./scripts/run-local-wsl.sh
 ブラウザーで以下を確認します。
 
 - `http://localhost:<LOCAL_PORT>/health/` — `ok`が表示される（既定は8001）
-- `http://localhost:<LOCAL_PORT>/management/login/` — ローカル管理者でログインする
+- `http://localhost:<LOCAL_PORT>/management/login/` — OAuthクライアントを設定した場合にGoogle Workspace管理者ログインを確認する
 - `http://localhost:<LOCAL_PORT>/management/` — 管理ダッシュボードを確認する
 - `http://localhost:<LOCAL_PORT>/management/db/` — ローカルテストユーザーやPJを登録する
 
@@ -351,6 +354,8 @@ Pythonイメージのdigest、Debian Snapshotの日付、Python依存を更新�
 docker compose -f compose.yaml -f compose.prod.yaml exec -it web python manage.py bootstrap_admin admin@example.com --name '管理者'
 ```
 
+このコマンドはWorkspace専用管理者にDjangoパスワードを発行せず、AdminAllowlistへ登録します。先にGoogle OAuth環境変数とWorkspaceドメインをクラウドへ設定してください。
+
 CSVエクスポートから既存データを取り込む場合は、個人情報をGitに置かず、アクセス制御された作業領域に以下の名前で用意します。
 
 - `users.csv`: `id,email,name,slack_user_id,deleted_at,attendance_enabled,active`
@@ -398,6 +403,10 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | パスワードリセットメール用SMTP |
 | `EMAIL_REQUIRED` | 本番では`true`。`EMAIL_HOST`未設定時に起動を拒否 |
 | `DEFAULT_FROM_EMAIL` | リセットメールの送信者 |
+| `GOOGLE_WORKSPACE_LOGIN_ENABLED` | Google管理者ログインの有効化。本番では有効必須 |
+| `GOOGLE_WORKSPACE_CLIENT_ID`, `GOOGLE_WORKSPACE_CLIENT_SECRET` | Google OAuthウェブクライアント。本番SecretはクラウドSecret設定から注入 |
+| `GOOGLE_WORKSPACE_REDIRECT_URI` | Google Cloud Consoleへ登録する完全一致コールバックURL |
+| `GOOGLE_WORKSPACE_HOSTED_DOMAINS` | 許可するWorkspaceドメイン。複数指定はカンマ区切り |
 
 Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、パスワード再設定メールは送れません。
 

@@ -34,6 +34,7 @@ export SECURE_HSTS_SECONDS=0
 export SECURE_HSTS_INCLUDE_SUBDOMAINS=false
 export SECURE_HSTS_PRELOAD=false
 export DATABASE_URL=""
+export GOOGLE_WORKSPACE_LOGIN_ENABLED="${GOOGLE_WORKSPACE_LOGIN_ENABLED:-false}"
 
 "$PYTHON" manage.py migrate --noinput
 "$PYTHON" manage.py bootstrap_admin "${LOCAL_ADMIN_EMAIL:-admin@example.com}" \

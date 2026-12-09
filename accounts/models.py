@@ -44,6 +44,7 @@ def has_other_active_admin(*, exclude_allowlist_id=None, exclude_user_id=None):
 class User(AbstractBaseUser, PermissionsMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
+    google_sub = models.CharField(max_length=255, blank=True, default="")
     name = models.CharField("氏名", max_length=120)
     attendance_enabled = models.BooleanField("勤怠利用可", default=True)
     is_active = models.BooleanField(default=True)
@@ -62,7 +63,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         ordering = ["name", "email"]
         verbose_name = "ユーザー"
         verbose_name_plural = "ユーザー"
-        constraints = [models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_user_id")]
+        constraints = [
+            models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_user_id"),
+            models.UniqueConstraint(fields=["google_sub"], condition=~models.Q(google_sub=""), name="unique_google_workspace_sub"),
+        ]
 
     def save(self, *args, **kwargs):
         self.email = self.email.strip().lower()

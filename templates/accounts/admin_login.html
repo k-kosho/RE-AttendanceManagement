@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}管理者ログイン | 勤怠管理{% endblock %}
+{% block content %}
+<section class="card login-card">
+  <h1>管理者ログイン</h1>
+  <p class="muted">管理者はGoogle Workspaceアカウントでログインしてください。</p>
+  {% if login_error %}<p class="error">ログインを確認できませんでした。許可されたGoogle Workspaceアカウントで再度お試しください。</p>{% endif %}
+  {% if oauth_enabled %}
+    <a class="primary" href="{% url 'google_workspace_login' %}?next={{ next_url|urlencode }}">Google Workspaceでログイン</a>
+  {% else %}
+    <p class="error">Google Workspaceログインの設定が完了していません。管理者へお問い合わせください。</p>
+  {% endif %}
+  <p><a href="{% url 'user_login' %}">利用者ログインへ</a></p>
+</section>
+{% endblock %}
