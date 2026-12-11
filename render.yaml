@@ -7,14 +7,44 @@ services:
     preDeployCommand: python manage.py migrate --noinput
     healthCheckPath: /health/
     envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG
         value: "false"
+      - key: GOOGLE_WORKSPACE_LOGIN_ENABLED
+        value: "true"
+      - key: GOOGLE_WORKSPACE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_WORKSPACE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_WORKSPACE_REDIRECT_URI
+        sync: false
+      - key: GOOGLE_WORKSPACE_HOSTED_DOMAINS
+        sync: false
       - key: DJANGO_ALLOWED_HOSTS
         value: attendance-management.onrender.com
       - key: SECURE_SSL_REDIRECT
         value: "true"
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SESSION_COOKIE_HTTPONLY
+        value: "true"
+      - key: SESSION_COOKIE_SAMESITE
+        value: Lax
+      - key: CSRF_COOKIE_SECURE
+        value: "true"
+      - key: CSRF_COOKIE_HTTPONLY
+        value: "true"
+      - key: CSRF_COOKIE_SAMESITE
+        value: Lax
+      - key: SECURE_HSTS_SECONDS
+        value: "3600"
+      - key: SECURE_HSTS_INCLUDE_SUBDOMAINS
+        value: "true"
+      - key: SECURE_HSTS_PRELOAD
+        value: "false"
       - key: DATABASE_URL
         fromDatabase:
           name: attendance-management-db

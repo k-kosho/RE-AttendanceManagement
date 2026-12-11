@@ -34,21 +34,21 @@ class ProjectAdmin(admin.ModelAdmin):
 class ProjectAssignmentAdmin(admin.ModelAdmin):
     list_display = ("project", "user")
     list_filter = ("project",)
-    search_fields = ("project__name", "user__email", "user__full_name")
+    search_fields = ("project__name", "user__email", "user__name")
 
 
 @admin.register(WageUpgrade, site=management_site)
 class WageUpgradeAdmin(admin.ModelAdmin):
     list_display = ("user", "project", "increment")
     list_filter = ("project",)
-    search_fields = ("user__email", "user__full_name", "project__name")
+    search_fields = ("user__email", "user__name", "project__name")
 
 
 @admin.register(RoleAllowance, site=management_site)
 class RoleAllowanceAdmin(admin.ModelAdmin):
     list_display = ("name", "user", "hourly_price", "deleted_at")
     list_filter = ("deleted_at",)
-    search_fields = ("name", "user__email", "user__full_name")
+    search_fields = ("name", "user__email", "user__name")
     actions = ("logically_delete_allowances",)
 
     @admin.action(description="選択した役職手当を論理削除")

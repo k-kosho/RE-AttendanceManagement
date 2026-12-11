@@ -4,6 +4,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
 
+from .google_workspace import ADMIN_AUTH_SESSION_KEY, ADMIN_AUTH_SESSION_VALUE
+
 
 def attendance_required(view):
     @login_required
@@ -23,6 +25,8 @@ def admin_required(view):
     @login_required(login_url="admin_login")
     @wraps(view)
     def wrapped(request, *args, **kwargs):
+        if request.session.get(ADMIN_AUTH_SESSION_KEY) != ADMIN_AUTH_SESSION_VALUE:
+            return redirect("admin_login")
         if request.user.password_reset_required:
             messages.error(request, "先にパスワード再設定を完了してください")
             return redirect("password_reset")

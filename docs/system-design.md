@@ -6,7 +6,7 @@
 
 ## 1. 目的
 
-Google Apps Script (GAS) を実行基盤にする現行システムを、Render上の単一Django Webアプリへ置き換える。利用者数に見合う小さな構成とし、権限判定、DBスキーマ、更新手順をコードとマイグレーションで追えるようにする。
+Google Apps Script (GAS) を実行基盤にする現行システムを、クラウド上で運用するDjango Webアプリへ置き換える。リポジトリにはRender Web ServiceとPostgreSQLの構成案（`render.yaml`）があり、利用するクラウドアカウント、独自ドメイン、CloudflareのDNS/WAF設定は本番切替前に確定・検証する。Docker Composeはローカル検証と、必要な場合のVM運用に使う。
 
 現行の利用権限は維持する。
 
@@ -24,17 +24,17 @@ Google Apps Script (GAS) を実行基盤にする現行システムを、Render�
 | Webフレームワーク | Django 5.2 LTS | 画面、フォーム、認証、セッション、CSRF保護、DBアクセス、マイグレーション |
 | DB | PostgreSQL 17以上のサポート対象版 | 全業務データ、ユーザー、監査ログ、請求書ファイル |
 | UI | Django Templates + HTML/CSS/少量のJavaScript | サーバー描画型の画面。SPAや別フロントエンドサーバーは設けない |
-| 実行方式 | Render Web Service + Render Postgres | Git連携デプロイ、TLS、マネージドDB。Docker Composeはローカル開発用 |
+| 実行方式 | クラウド上のWebサービス + PostgreSQL（Render構成案あり） | 本番はクラウドの実行基盤とDBを使う。Docker Compose/CaddyはローカルとVM運用向け |
 | 外部API | Slack Web API | 通知、DM、チャンネル投稿/リアクション取得 |
 | PDF | WeasyPrint | DjangoテンプレートのHTML/CSSから通常請求書とインボイス請求書をサーバーで生成 |
 
-Django 5.2 は長期サポート版で、公式には少なくとも3年間のセキュリティ更新が案内されている。Django 5.2 は Python 3.10〜3.14をサポートする。Python 3.12はライブラリの対応範囲が広く、RenderのDockerランタイムに固定しやすい保守的な選択として採用する。更新時はDjangoのパッチ版を定期的に追従する。[Django 5.2リリース情報](https://docs.djangoproject.com/en/5.2/releases/5.2/)
+Django 5.2 は長期サポート版で、公式には少なくとも3年間のセキュリティ更新が案内されている。Django 5.2 は Python 3.10〜3.14をサポートする。Python 3.12はライブラリの対応範囲が広く、Dockerイメージで固定しやすい保守的な選択として採用する。更新時はDjangoのパッチ版を定期的に追従する。[Django 5.2リリース情報](https://docs.djangoproject.com/en/5.2/releases/5.2/)
 
 ### 2.2 Djangoを選ぶ理由
 
 この規模では、Web画面、APIサーバー、認証サービス、管理画面を別々に運用する必要がない。Djangoなら一つのプロセスとコードベースでログイン、権限確認、入力検証、画面描画、DBトランザクションを扱える。管理者画面の基盤も備わっており、PJ/手当などのCRUDを手書きする量を抑えられる。利用者向けの入力画面と勤怠確認画面は既存要件に合わせて専用テンプレートを作る。
 
-Django標準認証に統一し、Firebase Auth等の外部認証サービスは追加しない。利用者用と管理者用でログイン画面を分けるが、同じDjangoユーザー、パスワードハッシュ、セッション機構を使う。Django標準のPBKDF2-SHA256はソルトと反復回数を使う適応型ハッシュで、反復回数などの設定更新に伴うハッシュ更新もサポートする。追加のハッシュライブラリを入れず、フレームワークの標準機能で保守する。[Djangoのパスワード管理](https://docs.djangoproject.com/en/5.2/topics/auth/passwords/)
+利用者と管理者ではログイン画面と本人確認方法を分ける。利用者はDjango標準のメールアドレス・パスワード認証、管理者はGoogle Workspace認証を使い、管理者のMFAはWorkspace組織ポリシーで必須にする。アプリはどちらもDjangoのUserとサーバー側セッションを使う。管理者としての認可はDBの許可リストで各リクエスト時に確認する。同一人物が両方の役割を持つ場合は同じUserレコードへGoogleアカウントを紐付ける。利用者パスワードにはDjango標準のPBKDF2-SHA256を使い、ソルト・反復回数を含む適応型ハッシュとする。[Djangoのパスワード管理](https://docs.djangoproject.com/en/5.2/topics/auth/passwords/)
 
 パスワードは画面のPOSTでのみ送信し、URLパラメーターやログへ出さない。Djangoのセキュリティ設定でHTTPS限定Cookie、CSRF保護、`DEBUG=False`、許可ホストを明示する。[Djangoセキュリティ設定チェック](https://docs.djangoproject.com/en/5.2/ref/checks/)
 
@@ -46,25 +46,33 @@ Python/DjangoはGASとは異なり、データ処理を一般的な言語・フ�
 
 勤怠送信はトランザクション内で処理する。ユーザー単位のロックを取得してから同一ユーザーの時間重複を調べ、問題がなければレコードを挿入する。ほぼ同時の二重送信でも両方が通る競合を防ぐ。PostgreSQLの行ロックは競合する更新処理をトランザクション完了まで待たせられる。[PostgreSQL 行レベルロック](https://www.postgresql.org/docs/17/explicit-locking.html)
 
-16人ならSQLiteでも動作するが、本番業務で同時更新、制約、バックアップ復元、DB分離を明確にするためPostgreSQLを採用する。RenderのマネージドPostgresをWeb Serviceと同じシンガポールリージョンに置き、DB接続情報はRenderの内部接続文字列を参照する。
+16人ならSQLiteでも動作するが、本番業務で同時更新、制約、バックアップ復元、DB分離を明確にするためPostgreSQLを採用する。PostgreSQLはComposeの内部専用ネットワークに置き、ホストポートを公開しない。
 
 ### 2.4 UIにSPAを採用しない理由
 
-React等を使ったSPAと独立APIにすると、フロントエンドのビルド/配信、API認証、CORS、型定義、2系統の依存関係を保守することになる。このアプリの画面はフォーム、一覧、集計表示が中心で、クライアント側の複雑な状態管理は必要ない。Django Templatesで画面とサーバー側権限チェックを同じプロジェクトに置く。既存のBootstrap等は必要な画面に限って継続利用できる。
+このシステムの画面は勤怠入力、一覧、集計、管理CRUDが中心で、複雑なクライアント側状態やリアルタイム更新を必要としない。そのためDjango TemplatesでHTMLをサーバー描画するMPAを採用し、Django Forms、セッション認証、CSRF、サーバー側の権限確認を同じプロジェクトに置く。MPAのページ遷移だけでUXが悪くなるとはみなさず、画面の構成・入力エラー表示・CSSで使いやすさを整える。局所的な部分更新が必要になった場合は小さなJavaScript拡張を検討する。
 
-### 2.5 Renderを採用する理由
+Django Formsはブラウザーから送られるHTMLフォームの入力検証と再表示を担う。DRF SerializerはAPIの入力/出力データを検証・変換するもので、Formsを置き換えるものではない。このアプリでは独立したSPA/APIクライアントを設けないため、初期構成にDRFを追加しない。
 
-アプリはRenderのDocker Web Service、業務データはRender Postgresで運用する。`render.yaml`で両サービス、リージョン、環境変数、ヘルスチェック、デプロイ前マイグレーションをコード管理する。Postgresはアプリと同じシンガポールリージョンに置き、外部へ直接公開しない。RenderのBlueprintはYAMLからサービスとDBを管理でき、`preDeployCommand`でデプロイ前マイグレーションを実行できる。[Render Blueprint仕様](https://render.com/docs/blueprint-spec)
+React等のSPAと独立APIを採用すると、フロントエンドのビルド・配信、APIの認証・権限・入力検証、型やAPI契約、フロントとバックエンド双方の依存関係を保守する。オフライン動作、複雑な画面状態、リアルタイム性、別クライアントからのAPI利用が必要になった時点で再評価する。その場合はDRF SerializerをAPIデータの検証・変換に使う。Django FormsはHTMLフォームの入力処理に使うため、Serializerと単純な一対一の置き換えではない。
 
-Docker Composeは開発者PCでWebとPostgreSQLを同じ構成で起動するために残す。本番デプロイには社用サーバーや社内リバースプロキシを置かない。Cloudflareは独自ドメインのDNS管理に使えるが、アプリ実行やDBの役割は持たせない。
+### 2.5 クラウド実行環境とDocker Compose
 
-RenderのマネージドDBにはサービス側バックアップ機能があるが、契約プラン・保持期間を確認し、重要な請求データは別管理先への定期エクスポートと復元確認を運用に含める。バックアップの構成はアプリデプロイとは別途確定する。
+本番はクラウドのWeb実行環境とPostgreSQLを利用する。`render.yaml`にRender Web ServiceとPostgreSQLの構成案を定義している。実際のクラウドアカウント、独自ドメイン、バックアップ設定、公開ネットワークは利用許可の取得後に確定する。CloudflareはDNS・プロキシ/WAFの前段候補だが、DNS切替、WAFルール、クラウド側の既定URLからの迂回防止は未適用・未検証として扱う。
+
+Docker Composeはローカル開発・検証と、VM上で自己管理する場合の再現可能なサービス定義として維持する。VM運用ではCaddyがTLS終端とリバースプロキシを担い、WebとDBのポートをホストへ公開しない。RenderのようなPaaSでは通常、TLS終端と外部ルーティングはクラウド基盤側が担うため、Caddyを重ねず、サービスの内部接続とプロキシヘッダーを選定先の仕様に合わせる。
+
+VM用リバースプロキシにはCaddyを採用する。単一Webサービスの構成では自動HTTPSと短い設定で運用でき、現行の用途でNginxの細かな接続制御や高負荷時のバッファリングを必要としないためである。Nginxを標準化している社内環境、複数の上流サービス、専用のキャッシュ/接続制御が必要になれば再評価する。PaaSではCaddy/Nginxを追加せず、基盤のロードバランサーを使う。
+
+請求書PDFは現在、`Invoice.pdf`のPostgreSQL `BinaryField`へ保存し、Google DriveやS3には保存しない。16人規模ではPDFと請求データを同じDBバックアップで復元できる構成を優先する。PDF容量やバックアップ時間が運用上の制約になった場合に、オブジェクトストレージへの移行を検討する。
+
+クラウドDBの永続化とバックアップは選定サービスの機能・保持条件を確認し、別管理先への論理バックアップと復元テストを用意する。VMでComposeを使う場合は名前付きボリュームを使うが、それ自体をバックアップとはみなさない。秘密値はクラウドのSecret環境変数機能または社内Secret管理から注入し、Gitやイメージへ含めない。
 
 ### 2.6 PDF生成ライブラリ
 
-WeasyPrintを採用し、請求書をHTML/CSSテンプレートで実装する。Web画面と同じテンプレート技術を使えるため、帳票専用の描画ロジックを別言語で持たずに済む。PDFの用紙、余白、改ページは印刷用CSSで管理する。WeasyPrintはLinuxではPango等のシステムライブラリを必要とするため、Dockerイメージ内に依存ライブラリと日本語フォントを固定して含める。日本語フォントがないと文字が欠けるため、Noto CJK等の利用可能なフォントを同梱し、生成PDFで文字化けと改ページを確認する。[WeasyPrintインストール要件](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
+WeasyPrint 66.0を採用し、請求書をHTML/CSSテンプレートで実装する。Web画面と同じテンプレート技術を使えるため、帳票専用の描画ロジックを別言語で持たずに済む。PDFの用紙、余白、改ページは印刷用CSSで管理する。Linuxで必要なPango系ライブラリ、Cairo、GDK-PixBuf、HarfBuzzとNoto CJKフォントをDockerイメージへ同梱し、`fc-cache`でフォントキャッシュを生成する。Pythonベースイメージはmanifest digest、DebianパッケージはDebian Snapshotの日付、Pythonパッケージは完全固定バージョンで管理し、同じ依存集合を再ビルドできるようにする。定期更新時には日本語文字と複数ページのサンプルPDFを再生成して確認する。[WeasyPrint 66.0インストール要件](https://doc.courtbouillon.org/weasyprint/v66.0/first_steps.html)
 
-Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー本体とブラウザー更新を運用対象に加える。帳票ではブラウザー操作が不要なため、PangoベースでHTMLからPDFを出力するWeasyPrintを初期選択とする。現行帳票の再現確認でCSS機能の差が問題になる場合に限り、候補を再評価する。
+Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー本体とブラウザー更新を運用対象に加える。帳票ではブラウザー操作が不要なため、PangoベースでHTMLからPDFを出力するWeasyPrintを初期選択とする。正式帳票の見本でCSS機能やレイアウトの再現性が問題になる場合は候補を再評価する。
 
 ### 2.7 技術候補の比較
 
@@ -76,24 +84,24 @@ Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー�
 | Laravel + PostgreSQL | フルスタック機能と管理系機能が揃っている | PHP/Laravelを保守する知識が必要 | 実現可能な代替。社内のPHP標準がある場合は再検討する |
 | GAS + Sheets | 追加のサーバーを用意せず始められる | 実行者権限、シート構造、画面処理が密結合し、今回の置き換え目的を満たさない | 不採用 |
 
-この設計ではクラウド運用の許可を得ることを前提とし、社用サーバーへの配置は行わない。
+DNSには既存またはCloudflareのDNSサービスを利用できる。CloudflareをDNS/WAFの前段に採用するかは本番前に確定する。DNSやWAFはDjangoアプリの実行基盤ではない。
 
 ## 3. システム構成
 
 ```mermaid
 flowchart LR
-  U[インターン生・管理者のブラウザー] -->|HTTPS| WEB[Render Web Service<br/>Django]
-  WEB -->|Render private network / TLS| DB[(Render Postgres<br/>Singapore)]
+  U[インターン生・管理者のブラウザー] -->|HTTPS| WEB[クラウドWebサービス<br/>Django / Gunicorn]
+  WEB -->|private connection| DB[(クラウドPostgreSQL)]
   WEB -->|HTTPS API| SLACK[Slack Web API]
-  CF[Cloudflare DNS<br/>optional] -. name resolution .-> U
-  DB -->|scheduled export / backup| BK[別管理先]
+  DB -->|定期バックアップ| BK[クラウド外の保管先]
+  CF[Cloudflare DNS / Proxy / WAF<br/>導入候補・未設定] -.-> WEB
 ```
 
-- RenderがWeb ServiceのHTTPS/TLSを提供する。Cloudflareを使う場合は独自ドメインのDNS管理に使う。
-- Web ServiceはRender Postgresと同じSingaporeリージョンに置き、DBへはRenderの内部接続文字列で接続する。
-- アプリとDBの環境変数、デプロイ前マイグレーション、ヘルスチェックは`render.yaml`で管理する。
-- 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DBストレージ容量とバックアップサイズを定期確認する。
-- ローカル開発は`compose.yaml`でWebとPostgreSQLを起動する。Render本番ではComposeを実行しない。
+- 本番クラウドではWebサービスからDBへプライベート接続し、DBをインターネットへ公開しない。`render.yaml`はこの構成の案であり、実環境の公開設定はデプロイ前に検証する。
+- Cloudflareを前段に置く場合はDNS、TLSモード、WAF、レート制限を決め、クラウド提供の既定URLからWAFを迂回できないかを検証する。現時点でCloudflare設定済みとは扱わない。
+- `compose.yaml`と`compose.prod.yaml`、`deploy/Caddyfile`はローカルまたはVM運用向けの構成である。ホスト公開ポート、内部ネットワーク、Named Volumeの説明はこのCompose構成に適用する。
+- 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DB容量とバックアップサイズを定期確認する。
+- クラウドDBのバックアップを別の保管先へ定期保存し、復元テストを行う。
 - 一括請求書処理は現行と同様に管理者起動とし、16人規模では同期処理で開始する。時間上限や応答性が問題になった時点でジョブキューを追加する。
 
 ## 4. 認証・権限設計
@@ -101,15 +109,15 @@ flowchart LR
 ### 4.1 認証
 
 - ログイン画面を利用者用(`/login`)と管理者用(`/management/login`)に分ける。画面ごとに案内文、成功後の遷移先、認可条件を分ける。
-- 2画面ともDjango標準の同じ認証基盤を利用する。小文字化・前後空白除去で正規化したメールアドレスとパスワードを照合し、利用者用では勤怠利用アカウントが有効か、管理者用ではDBの管理者許可リスト登録が有効かを追加確認する。
-- 現行の管理者Googleログインは置き換える。管理者もDjangoアカウントのメールアドレスとパスワードでログインし、Google OAuth/Firebase Authへの依存をなくす。
-- 管理者用画面から一般利用者アカウントで認証された場合は管理機能を表示せず、権限不足を知らせる。利用者用画面から管理者専用アカウントで認証された場合も勤怠利用アカウントがなければ利用者画面へ入れない。同一人物が両方の役割を持つ場合は同じアカウントとパスワードで両方を利用できる。
+- 利用者はDjango標準のメールアドレス・パスワード認証を使い、管理者はGoogle Workspace認証を使う。管理者画面の認可はDBの管理者許可リストでも毎リクエスト確認する。
+- 管理者のGoogle Workspace認証では、組織が管理するGoogleアカウントとMFAを使う。アプリ内のDjangoパスワードを管理者へ配布しない。
+- 管理者用画面ではGoogle Workspace認証後にDBの許可リストを照合する。利用者用画面から管理者専用アカウントで認証された場合は勤怠利用アカウントがなければ利用者画面へ入れない。同一人物が両方の役割を持つ場合は、同じUserレコードへGoogleアカウントを紐付ける。
 - 一般ユーザーの公開新規登録は行わない。初期アカウントと初期管理者アカウントは移行作業/初期セットアップで作成し、以降の追加・無効化は管理者操作に限定する。管理者専用アカウントには勤怠利用資格を付与しない。
 - パスワードはDjango標準のPBKDF2-SHA256ハッシュとパスワード検証機能を使う。標準バリデーターを有効にし、12文字以上、ユーザー情報との類似、よく使われるパスワード、数字だけのパスワードを確認する。ハッシュ生成・比較の独自実装はしない。
 - ログイン状態はDjangoのDBセッションとしてPostgreSQLに保存し、ブラウザーにはセッションID Cookieを渡す。Cookieは`Secure`、`HttpOnly`、`SameSite=Lax`を設定し、CSRFミドルウェアを有効にする。設計上の初期値は12時間の有効期間とし、ログアウト時はサーバー側セッションを破棄する。
 - アカウントの無効化は各リクエスト時にサーバー側で確認し、既存セッションからの保護画面へのアクセスも拒否する。管理者許可を無効化した場合は管理画面へのアクセスを即時拒否する。勤怠利用資格が別途有効なら、利用者画面の権限は維持する。パスワード変更時はDjangoの認証セッション検証で既存セッションを失効させる。
-- 初回移行時に全員へ初回パスワード設定を案内する。現行の無塩SHA-256ハッシュはDjango標準形式と安全強度が異なるため引き継がない。
-- パスワード再設定にはDjango標準の期限付きリセットフローを使う。現在の実装では再設定メール送信が必要なため、切替前にSMTP等の送信経路を設定する。
+- 初回移行時にDjangoパスワードを使う利用者へ初回パスワード設定を案内する。現行の無塩SHA-256ハッシュは引き継がない。`must_change_password`が有効な勤怠利用者は、初回ログイン後にパスワード変更画面以外の利用者向け保護ルートへ進めない。ログアウトと変更画面は許可し、変更後は通常の勤怠画面へ遷移する。Google Workspace専用管理者にはDjangoの初期パスワードを配布しない。
+- Django標準の期限付きパスワードリセットURLを使う。SMTP未設定時は許可管理者が本人確認を記録して一時パスワードを設定し、操作を監査ログへ残し、次回の利用者ログインで変更を強制する。案内と運用は`docs/initial-password-rollout.md`および`docs/password-reset-operations.md`を参照する。
 - ログイン失敗時はアカウントの有無を画面上で区別できない共通メッセージを表示する。5回失敗後は15分間一時制限する。利用者を恒久ロックする方式は避け、期限後に再試行できるようにする。
 
 ### 4.2 認可
@@ -169,7 +177,7 @@ flowchart LR
 
 ### 5.5 Slack連携
 
-- Bot TokenはRenderの環境変数に保存する。ソースコードやGitへ含めない。
+- Bot Tokenはサーバーの`.env`またはSecret管理に保存する。ソースコードやGitへ含めない。
 - 個別請求書発行結果をDM、一括結果をチャンネルへ通知する。
 - 未リアクション確認は請求書チャンネルの最新まとめ投稿を対象にする。
 - Slack APIの失敗は管理画面と操作ログに保存し、処理全体の成功/失敗と分けて表示する。
@@ -177,7 +185,7 @@ flowchart LR
 
 ## 6. データモデル案
 
-主要業務レコードの主キーはUUIDを使う。割当、プロフィール、ログなどの内部補助テーブルはDjangoの連番キーを使う。表示用の請求番号はユーザー単位のカウンターをトランザクション内で採番する。
+全モデルの主キーはUUIDを使う。既存のUser ID、PJ ID等は移行元IDカラムに保持し、画面表示値や外部API参照に新しい主キーを使わない。表示用の請求番号はユーザー単位のカウンターをトランザクション内で採番する。
 
 | モデル | 主な属性・関連 | 備考 |
 |---|---|---|
@@ -221,12 +229,13 @@ erDiagram
     boolean attendance_enabled
     boolean is_active
     boolean password_reset_required
+    boolean must_change_password
     datetime deleted_at
     string legacy_id UK
     string slack_user_id
   }
   USER_BILLING_PROFILE {
-    integer id PK
+    uuid id PK
     uuid user_id FK,UK
     string legal_name
     string postal_code
@@ -242,7 +251,7 @@ erDiagram
     integer next_invoice_sequence
   }
   ADMIN_ALLOWLIST {
-    integer id PK
+    uuid id PK
     uuid user_id FK,UK
     boolean active
     string memo
@@ -256,7 +265,7 @@ erDiagram
     string legacy_id UK
   }
   PROJECT_ASSIGNMENT {
-    integer id PK
+    uuid id PK
     uuid project_id FK
     uuid user_id FK
   }
@@ -272,7 +281,7 @@ erDiagram
     json rate_snapshot
   }
   ATTENDANCE_DRAFT {
-    integer id PK
+    uuid id PK
     uuid user_id FK,UK
     uuid project_id FK
     text work_content
@@ -319,19 +328,21 @@ erDiagram
     datetime finished_at
   }
   ADMIN_BATCH_LOCK {
-    string name PK
+    uuid id PK
+    string name UK
     datetime locked_until
     uuid owner_id FK
   }
   BILL_NOTICE {
-    integer id PK
+    uuid id PK
     date period
     string channel_id
     string message_ts
     datetime created_at
   }
   LOGIN_THROTTLE {
-    string email_digest PK
+    uuid id PK
+    string email_digest UK
     integer failures
     datetime blocked_until
   }
@@ -343,26 +354,28 @@ erDiagram
 
 ## 7. セキュリティ・個人情報
 
-- HTTPSを必須とし、RenderのTLS終端を使う。
-- DBは外部公開しない。DjangoのDBユーザーにはアプリ運用に必要な権限だけを付与する。
-- `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報はRenderの環境変数として保存する。`.env`はGitへ追加しない。
+- HTTPSを必須とする。本番候補のRenderではクラウド基盤がTLSを終端し、HTTPからHTTPSへの転送も基盤側で行う。ComposeをVM上で運用する場合はCaddyでTLS終端する。
+- 本番DBはWebサービスからのプライベート接続に限定し、インターネットへ公開しない。Compose/VM構成ではPostgreSQLを内部専用ネットワークに置き、CaddyをDBネットワークに参加させない。
+- Djangoはリバースプロキシが設定する`X-Forwarded-Proto`を`SECURE_PROXY_SSL_HEADER`で信頼し、HTTPSリクエストとして扱う。クラウド前段やCloudflareを導入する場合は、デプロイ先の信頼できるプロキシ仕様に合わせ、任意のクライアントヘッダーを認証判断に使わない。
+- `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報、Google OAuth Secretはローカル`.env`、クラウドのSecret環境変数、または社内Secret管理へ保存する。本番はデプロイ基盤へ安全に注入し、値をGit、イメージ、コマンド履歴へ保存しない。`.env`、鍵、証明書、バックアップ、移行データはGitとDocker build contextから除外する。
+- 本番のDjango Secret KeyとPostgreSQL接続値は起動時に検証し、空欄・不正形式ならFail-fastする。メール送信を必須にする本番構成ではSMTPホストを必須とし、SMTPのユーザー名とパスワードは対で設定する。Slack資格情報はSlack機能利用時に検証する。
 - パスワードはDjango標準のPBKDF2-SHA256ハッシュとパスワード検証機能を利用する。DB、ログ、URL、エラー通知へ平文パスワードを出さない。
 - 利用者用と管理者用のログイン画面は別ルートとするが、認証情報は一つのDjango Userに集約する。認証後に利用者用/管理者用の権限条件を各リクエストで確認する。
 - DjangoのセッションはPostgreSQLに保存し、CookieにはセッションIDのみを含める。`SESSION_COOKIE_SECURE=True`、`SESSION_COOKIE_HTTPONLY=True`、`SESSION_COOKIE_SAMESITE='Lax'`を設定する。
 - DjangoのCSRF保護、セッション保護、出力エスケープを有効にする。全POSTフォームにCSRFトークンを含める。
-- 個人情報、振込先、パスワードリセットURL、Slack Tokenをアプリケーションログへ出さない。
+- 個人情報、振込先、パスワードリセットURL、Slack Tokenをアプリケーションログや操作履歴へ出さない。ログインPOSTデータをDjangoの例外レポートから除外し、例外本文に入力値が含まれる可能性があるため、ログには例外クラスのみ残す。
 - ユーザーの論理削除で勤怠や請求履歴は削除しない。保持期間と完全削除・アーカイブ要件は社内規則に合わせて別途決める。
 - 管理者リスト変更、請求書発行/再発行/回収、ユーザー削除を監査ログ対象にする。
 
 ## 8. バックアップと運用
 
-- Render Postgresのプランに含まれるバックアップ/論理エクスポート機能と保持期間を契約時に確認する。さらにDBエクスポートを別の管理先へ定期保管する。
+- PostgreSQLの定期論理バックアップ（`pg_dump`）またはクラウドDBのバックアップ機能を使い、DBサービスとは別の管理先へ暗号化して保存する。Composeの名前付きボリュームだけをバックアップとして扱わない。
 - 初期保持案: 日次7世代、月次12世代。会社のバックアップ標準があればそちらに合わせる。
 - 請求書PDFがDBにあるため、DBバックアップにPDFも含まれる。バックアップの暗号化キーは別のアクセス制御領域に保管する。
 - 復元手順と復元先環境を文書化する。バックアップが取れたことだけでなく、定期的な復元確認を運用項目にする。
-- アプリ更新手順: Renderのデプロイ前コマンドでDjangoマイグレーション → ヘルスチェック → 起動ログ確認。問題時は前デプロイへ戻し、必要に応じDB復元する。
+- アプリ更新手順: イメージをビルド/デプロイ → デプロイ前にDjangoマイグレーション → `/health/`と起動ログ確認。Render等のPaaSではデプロイ履歴とロールバック機能を使い、Compose/VMでは前イメージへ戻す。DB変更の巻き戻しと復元手順は別途確認する。
 - Django、Pythonベースイメージ、OSパッケージ、依存ライブラリを定期更新する。セキュリティ更新は優先して適用する。
-- Renderのアプリログ、DB接続、HTTPヘルスチェックを監視する。アプリの小規模プランは単一インスタンスなので、プラットフォーム障害やデプロイ中の障害影響を受ける。
+- Web/DBのログ、DB接続、HTTPヘルスチェック、ストレージとメモリ使用量をクラウド基盤の監視機能で確認する。Cloudflareを導入する場合はWAFログとoriginへの迂回経路も確認する。Compose/VM運用ではコンテナとホストの状態を監視する。
 - 一括請求書は同期処理のためWebインスタンスのメモリ/実行時間を監視する。処理量が増えた場合はジョブキューや別Workerへ分ける。
 
 ## 9. 移行計画
@@ -376,23 +389,21 @@ erDiagram
 7. **切替**: 新システムを正式URLで公開する。切替時刻以降の入力先を新システムに一本化し、旧GASは参照用に読み取り停止/保管する。
 8. **旧資産保管**: 旧DBと過去請求書を社内ルールに従って読み取り専用保管し、必要な復元/参照期間の後に廃止を判断する。
 
-## 10. クラウド運用前に確定する項目
+## 10. クラウド本番運用前に確定する項目
 
 | 項目 | 確認内容 |
 |---|---|
-| Render契約 | Web Service/Postgresのリージョン、料金、支払先 |
-| ドメイン | Renderの`onrender.com` URLを使うか、Cloudflare DNSの独自ドメインを接続するか |
-| シークレット | Render環境変数への登録担当。Slack Token、BotチャンネルID、Django Secret Key |
-| バックアップ | Render内バックアップ保持期間、別管理先、暗号化、復元担当 |
+| クラウド基盤 | Web/DBサービス、リージョン、稼働プラン、スリープ/容量上限、デプロイとロールバック方法 |
+| ドメイン・ネットワーク | 独自ドメイン、DNS管理者、Cloudflareの利用範囲、WAF設定、クラウド既定URLからの迂回防止 |
+| シークレット | クラウドSecret環境変数または社内Secret管理の配置先とアクセス担当。Slack Token、SMTP資格情報、Django Secret Key、Google OAuth Secret |
+| バックアップ | DBバックアップの頻度、別管理先、暗号化、保持期間、復元担当 |
 | メール | SMTP/API、送信者アドレス、パスワード再設定メールの可否 |
 | 個人情報保持 | 住所/振込情報、勤怠、請求書PDF、操作ログの保存期間 |
 | 請求書見本 | 通常/インボイスの現行レイアウトと必須記載内容 |
 
 ## 11. コスト
 
-`render.yaml`はWeb Service `0.5c-512mb` とPostgres `0.1c-256mb` を指定しており、現行のRender表示価格では**合計約US$13/月**からの構成である。これはストレージ追加、超過利用、税、独自ドメイン料金などを含まない概算で、実契約前にRenderの料金表を再確認する。Slackは既存ワークスペースとBotを利用する。[Render料金表](https://render.com/pricing)
-
-常時稼働と期限のないDB保管を求める業務用途のため、無料枠に依存しない設定にしている。費用を抑える場合はプランを変更できるが、無料Webサービスの停止/再起動制限や無料DBの期限・バックアップ制限を業務要件と照合してから変更する。
+クラウド実行費用が発生する前提で、Web、DB、バックアップ、独自ドメイン、DNS/WAFの費用を本番プラン確定時に確認する。Render設定ファイルは初期候補を示すもので、料金と無料枠の適用はデプロイ契約時に再確認する。Slackは既存ワークスペースとBotを利用する。
 
 ## 12. 現行からの主な変更
 
@@ -400,7 +411,7 @@ erDiagram
 |---|---|
 | GASの実行者権限でSheets/Driveへアクセス | DjangoサーバーだけがDBへ接続し、各画面の利用者権限をアプリで確認 |
 | シート名/行列位置に依存する業務DB | 外部キー・一意制約・マイグレーションを持つPostgreSQL |
-| 一般ユーザーは独自認証、管理者はGoogleアカウント照合 | Django標準認証を使う利用者用/管理者用の別画面、管理者リストによる権限区分 |
+| 一般ユーザーは独自認証、管理者はGoogleアカウント照合 | 利用者はDjangoメール/パスワード、管理者はGoogle Workspace認証とDB許可リストによる認可 |
 | SHA-256の単純なパスワードハッシュ、実績画面URLに認証情報 | 適応型パスワードハッシュ、セッション認証、HTTPS Cookie |
 | ユーザーごとの勤怠シート/個人情報シート | PostgreSQLの正規化テーブル |
 | Driveのユーザーフォルダー/回収フォルダー | 本人認証付きPDF取得と管理者ZIP回収 |
@@ -415,6 +426,4 @@ erDiagram
 - [Django パスワード管理](https://docs.djangoproject.com/en/5.2/topics/auth/passwords/)
 - [PostgreSQL 行ロック](https://www.postgresql.org/docs/17/explicit-locking.html)
 - [PostgreSQL 制約](https://www.postgresql.org/docs/17/ddl-constraints.html)
-- [Render Blueprint仕様](https://render.com/docs/blueprint-spec)
-- [Render Compute Plans](https://render.com/docs/compute-plans)
 - [WeasyPrintインストール要件](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)

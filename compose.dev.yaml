@@ -1,0 +1,18 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    volumes:
+      - ./accounts:/app/accounts:ro
+      - ./attendance:/app/attendance:ro
+      - ./billing:/app/billing:ro
+      - ./config:/app/config:ro
+      - ./integrations:/app/integrations:ro
+      - ./migration_utils:/app/migration_utils:ro
+      - ./operations:/app/operations:ro
+      - ./projects:/app/projects:ro
+      - ./static:/app/static:ro
+      - ./templates:/app/templates:ro
+      - ./manage.py:/app/manage.py:ro

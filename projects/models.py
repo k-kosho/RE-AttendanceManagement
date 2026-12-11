@@ -17,13 +17,17 @@ class Project(models.Model):
         ordering = ["name"]
         verbose_name = "PJ"
         verbose_name_plural = "PJ"
-        constraints = [models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_project_id")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(hourly_wage__gte=0), name="project_hourly_wage_nonnegative"),
+            models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_project_id"),
+        ]
 
     def __str__(self):
         return self.name
 
 
 class ProjectAssignment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="assignments")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="project_assignments")
 
@@ -43,7 +47,10 @@ class WageUpgrade(models.Model):
     increment = models.DecimalField(max_digits=10, decimal_places=2)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["user", "project"], name="unique_user_project_wage_upgrade")]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "project"], name="unique_user_project_wage_upgrade"),
+            models.CheckConstraint(condition=models.Q(increment__gte=0), name="wage_upgrade_increment_nonnegative"),
+        ]
         verbose_name = "時給増分"
         verbose_name_plural = "時給増分"
 
@@ -60,10 +67,11 @@ class RoleAllowance(models.Model):
     legacy_id = models.CharField(max_length=120, blank=True, db_index=True)
 
     class Meta:
-        ordering = ["user__full_name", "name"]
+        ordering = ["user__name", "name"]
         verbose_name = "役職手当"
         verbose_name_plural = "役職手当"
         constraints = [models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_allowance_id")]
+        constraints += [models.CheckConstraint(condition=models.Q(hourly_price__gte=0), name="role_allowance_price_nonnegative")]
 
     @property
     def active(self):
