@@ -1,12 +1,13 @@
 # 勤怠管理システム
 
-Google Apps Script版からDjangoへ移行中の勤怠・請求書管理システムです。利用者16人と管理者を対象に、Django Templatesの画面、PostgreSQL、Slack Web APIで構成します。
+Google Apps Script版からDjangoへ移行中の勤怠・請求書管理システムです。利用者16人と管理者を対象に、Django Templatesの画面、PostgreSQL、Slack Web APIで構成します。本番はクラウド実行を想定し、Render構成案を`render.yaml`に置いています。CloudflareのDNS/WAFと独自ドメインは未設定で、本番切替前に経路と設定を検証します。
 
 ## 機能
 
 - 利用者ログイン(`/login/`)はDjangoのメール・パスワード認証、管理者ログイン(`/management/login/`)はGoogle Workspace OpenID Connect認証です。Googleで本人確認した後、DBの許可リストを毎リクエスト照合します。管理者ログインにDjangoパスワード認証の代替経路はありません。
 - PBKDF2-SHA256によるパスワードハッシュ、12時間のDBセッション、Secure/HttpOnly/SameSite Cookie、CSRF保護。
 - ログイン失敗は5回で15分間一時制限します。
+- Djangoパスワードを使う利用者は初回ログイン後に変更必須です。管理者専用アカウントはGoogle Workspace認証の対象です。
 - 勤怠のPJ割当検証、一時保存、月跨ぎを含む同一利用者の時間重複検査。
 - 月次実績、時給増分と役職手当の計算。
 - 通常/インボイス請求PDFの発行、版管理付き再発行、本人・管理者のダウンロード、指定月PDFのZIP回収。
@@ -29,9 +30,11 @@ static/          CSS
 scripts/verify_weasyprint.py 日本語PDF・改ページ確認用サンプル生成
 docs/reverse-proxy-tls.md TLS方式・公開範囲・確認手順
 docs/google-workspace-auth.md 管理者Google Workspace認証の設定・確認手順
-compose.yaml     ローカル・社用サーバー共通のDocker Compose構成
-compose.prod.yaml 本番向けDjango/Caddy設定
-deploy/Caddyfile TLS終端・Webへのルーティング
+docs/initial-password-rollout.md 初回パスワード案内テンプレート・移行運用
+docs/password-reset-operations.md パスワードリセットとメール停止時の本人確認・初期化手順
+compose.yaml     ローカル・VM運用向けDocker Compose構成
+compose.prod.yaml VM運用向けDjango/Caddy設定
+deploy/Caddyfile VM運用時のTLS終端・Webへのルーティング
 Dockerfile       Gunicorn/Django/WeasyPrint実行イメージ
 ```
 
@@ -153,7 +156,7 @@ docker compose ps
 | `edge`と`data`ネットワークを作成 | CaddyはWebのみ、WebはCaddyとDB、DBは内部ネットワークのみ接続 |
 | 名前付きボリュームを作成 | PostgreSQLデータとCaddyの証明書・設定データをコンテナ再作成後も保持 |
 
-ローカルではCaddyのHTTP `8000`番を`127.0.0.1`だけに公開します。Djangoの`8000`番とPostgreSQLの`5432`番はホストへ公開しません。本番では`PROXY_BIND_ADDRESS`で指定したホストIPv4のCaddy HTTP `80`番とHTTPS `443`番を公開します。初回はイメージ取得とビルドに数分かかることがあります。
+ローカルではCaddyのHTTP `8000`番を`127.0.0.1`だけに公開します。Djangoの`8000`番とPostgreSQLの`5432`番はホストへ公開しません。VMでComposeを本番利用する場合はCaddyの`80/443`番を設定します。Render構成ではRenderのWebサービスとPostgreSQLを使い、このCompose用Caddy設定は使いません。初回はイメージ取得とビルドに数分かかることがあります。
 
 DBの準備完了後、マイグレーションとDjangoの確認を実行します。
 
@@ -270,7 +273,11 @@ docker compose exec web python manage.py test accounts.tests
 docker compose exec web python manage.py test
 ```
 
-## Composeによる検証・本番運用
+## Renderクラウド構成とComposeによる検証・VM運用
+
+`render.yaml`はRender Web ServiceとPostgreSQLを作成する構成案です。実際のクラウド環境、独自ドメイン、CloudflareのDNS/WAF設定はまだ未適用です。Render Blueprintへ登録する際は、Google OAuthの4項目、SMTP設定、Slack設定、CSRF許可Originを本番値で設定し、`/health/`、ログイン、DB接続、バックアップ、Cloudflare経由とRender既定URLの双方の到達性を検証してください。Cloudflareを前段に置く場合、Render既定URLからWAFを回避できないようにする方法も確認が必要です。
+
+以下のCompose本番例は、Caddyを含めて自分で管理するVM向けです。Renderには適用しません。
 
 検証環境は別の`.env`とComposeプロジェクト名で分離します。例えば`attendance-staging`を使うと、ネットワークと名前付きボリュームが本番とは別になります。検証用設定を作り、ホスト公開ポートも空いている番号に設定します。
 
@@ -288,7 +295,7 @@ docker compose --env-file .env.staging -p attendance-staging logs -f --tail=100 
 docker compose --env-file .env.staging -p attendance-staging down
 ```
 
-本番サーバーではSecret管理サービスから`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`などをCompose起動プロセスへ注入し、公開ホスト名などの内部設定を用意します。Secret値を含む設定ファイルを作る場合はアクセスを制限し、Gitへ登録しません。例:
+VMでComposeを本番利用する場合は、Secret管理サービスから`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`などをCompose起動プロセスへ注入します。Renderでは同等の値をRenderのSecret環境変数へ登録します。秘密値を含む設定ファイルはGitへ登録しません。例:
 
 ```dotenv
 DJANGO_DEBUG=false
@@ -301,11 +308,13 @@ HTTP_PORT=80
 HTTPS_PORT=443
 DB_SSLMODE=disable
 EMAIL_REQUIRED=true
+PASSWORD_RESET_EMAIL_ENABLED=true
 EMAIL_HOST=smtp.example.invalid
+PASSWORD_RESET_TIMEOUT_SECONDS=86400
 DEFAULT_FROM_EMAIL=noreply@example.invalid
 ```
 
-`attendance.example.com`は用意したDNS名に、`PROXY_BIND_ADDRESS`は公開方針に合わせて置き換えます。`0.0.0.0`は全IPv4インターフェースで待ち受ける値なので、公開範囲を制限する場合はVPNインターフェースのIPv4アドレスを指定し、ホストファイアウォールも設定します。DNSのA/AAAAレコードをサーバーへ向け、承認した範囲からTCP 80/443を到達可能にするとCaddyがTLS証明書を取得・更新します。CaddyがTLS終端し、DjangoではHTTPS Cookie、HTTPSリダイレクト、HSTSを有効にします。証明書方式、ネットワーク境界、確認コマンドは[リバースプロキシ・HTTPS運用手順](docs/reverse-proxy-tls.md)を参照してください。
+この例はVM向けです。RenderではRenderが提供するTLSとプライベートDB接続を使い、独自ドメインのDNS手順はデプロイ先の現行仕様に合わせます。CloudflareのDNS/WAFを追加する場合は、TLSモードとRender既定URLからの直接アクセス制御を別途検証してください。Caddy構成の詳細は[リバースプロキシ・HTTPS運用手順](docs/reverse-proxy-tls.md)を参照してください。
 
 初回はDBを起動し、マイグレーション後に全サービスを起動します。
 
@@ -367,9 +376,9 @@ CSVエクスポートから既存データを取り込む場合は、個人情�
 - `attendance_drafts.csv`: `user_id,project_id,content,start_at,end_at` (ISO 8601日時、すべての項目は空欄可)
 - `admin_whitelist.csv`: `email,active,memo`
 
-任意CSVは省略できます。旧SHA-256パスワードは取り込みません。新規に移行したアカウントには推測不能な一時パスワードを設定し、`password_reset_required`を有効にします。利用開始前にSMTPを設定し、利用者がパスワード再設定メールを受け取れることを確認してください。
+任意CSVは省略できます。旧SHA-256パスワードは取り込みません。新規に移行した利用者アカウントは初回パスワード変更が必要な状態で作成します。初期パスワードの設定と案内、未変更者のフォローは[初回パスワード移行手順](docs/initial-password-rollout.md)に従ってください。
 
-`admin_whitelist.csv`に含まれるメールアドレスが`users.csv`にない場合は、勤怠利用不可の管理者専用アカウントを作成します。その管理者も初回ログイン前にパスワード再設定が必要です。
+`admin_whitelist.csv`に含まれるメールアドレスが`users.csv`にない場合は、勤怠利用不可の管理者専用アカウントを作成します。管理者のGoogle Workspace認証は別途準備してください。
 
 ```sh
 python manage.py import_legacy_csv /secure/path/to/csv
@@ -392,6 +401,7 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `PROXY_BIND_ADDRESS` | Caddy公開ポートをbindするホストIPv4。ローカルは`127.0.0.1`、本番は承認済み公開範囲に合わせる |
 | `HTTP_PORT`, `HTTPS_PORT` | ホスト側のCaddy公開ポート。Django/DBポートは公開しない |
 | `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | CookieをHTTPS接続に限定する設定。本番では既定で有効 |
+| `SESSION_COOKIE_AGE_SECONDS` | ログインセッションの有効期間（秒）。既定値は12時間（`43200`） |
 | `SESSION_COOKIE_HTTPONLY`, `CSRF_COOKIE_HTTPONLY` | JavaScriptからCookieを読めるかの設定。既定で有効 |
 | `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_SAMESITE` | CookieのSameSiteポリシー。既定は`Lax` |
 | `SECURE_SSL_REDIRECT` | HTTPSへリダイレクト。本番では既定で有効 |
@@ -401,14 +411,16 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `SLACK_BOT_TOKEN` | Slack Bot OAuth Token |
 | `BILL_CHANNEL_ID` | 請求書まとめ投稿先チャンネル |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | パスワードリセットメール用SMTP |
-| `EMAIL_REQUIRED` | 本番では`true`。`EMAIL_HOST`未設定時に起動を拒否 |
+| `EMAIL_REQUIRED` | `true`なら`EMAIL_HOST`未設定時に起動を拒否 |
+| `PASSWORD_RESET_EMAIL_ENABLED` | リセットメール送信の有効/無効。`true`では`EMAIL_HOST`を必須にする |
+| `PASSWORD_RESET_TIMEOUT_SECONDS` | リセットURLの有効期間。既定24時間 |
 | `DEFAULT_FROM_EMAIL` | リセットメールの送信者 |
 | `GOOGLE_WORKSPACE_LOGIN_ENABLED` | Google管理者ログインの有効化。本番では有効必須 |
 | `GOOGLE_WORKSPACE_CLIENT_ID`, `GOOGLE_WORKSPACE_CLIENT_SECRET` | Google OAuthウェブクライアント。本番SecretはクラウドSecret設定から注入 |
 | `GOOGLE_WORKSPACE_REDIRECT_URI` | Google Cloud Consoleへ登録する完全一致コールバックURL |
 | `GOOGLE_WORKSPACE_HOSTED_DOMAINS` | 許可するWorkspaceドメイン。複数指定はカンマ区切り |
 
-Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、パスワード再設定メールは送れません。
+Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請求書チャンネルへ参加させます。SMTPを設定しない場合、メールリセットは同じ完了画面を返して送信せず、承認管理者の本人確認付き初期化画面を利用します。運用手順は[パスワードリセット](docs/password-reset-operations.md)を参照してください。
 
 `.env.example`のシークレット欄は空欄です。本番の値は社内Secret管理から注入し、ログ・操作履歴へ認証情報や利用者メールアドレスを含めない設定にしています。Fail-fast確認や権限の確認方法は[シークレット管理手順](docs/secret-management.md)を参照してください。
 
@@ -416,5 +428,5 @@ Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請�
 
 - Djangoへの置き換え用ベースライン実装を追加しました。WSL上での直接起動と、Windowsからの`localhost:8001`アクセス（ヘルスチェック、管理ログイン画面、未ログイン時の管理画面リダイレクト）を確認済みです。Snap版Dockerの公開ポートはこのWSL環境からWindowsブラウザーへ到達しなかったため、同環境では上記の直接起動手順を使ってください。既存データを使った業務照合と本番クラウドへのデプロイは未確認です。
 - 現行のSheets請求書テンプレートはリポジトリにないため、PDFの見た目は初期HTMLテンプレートです。既存帳票の再現には通常/インボイス各テンプレートの見本が必要です。
-- 社用サーバー、DNS、SMTP、Slack権限、データ移行用CSVは実環境側で用意が必要です。
+- クラウドアカウントとプラン、DNS/独自ドメイン、SMTP、Slack権限、データ移行用CSVは実環境側で用意が必要です。
 - 本番切替前に実データ照合、権限確認、PDF見た目と金額確認、バックアップ復元手順を確定してください。

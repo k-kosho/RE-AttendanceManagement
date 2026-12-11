@@ -1,5 +1,6 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
+from django.conf import settings
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordForm
 from django.contrib.auth.password_validation import validate_password
 
 from .models import User
@@ -28,6 +29,8 @@ class AccountCreateForm(forms.ModelForm):
         user = super().save(commit=False)
         user.email = user.email.strip().lower()
         user.set_password(self.cleaned_data["password"])
+        # Only locally authenticated attendance users change an app password.
+        user.must_change_password = bool(user.attendance_enabled)
         if commit:
             user.save()
         return user
@@ -61,9 +64,70 @@ class BillingProfileForm(forms.Form):
         return cleaned
 
 
-class UpdatePasswordForm(PasswordChangeForm):
-    pass
+class InitialPasswordChangeForm(PasswordChangeForm):
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.must_change_password = False
+        if commit:
+            user.save()
+        return user
 
 
 class ResetPasswordForm(SetPasswordForm):
     pass
+
+
+class PasswordResetRequestForm(PasswordResetForm):
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
+
+    def save(self, *args, **kwargs):
+        if not settings.PASSWORD_RESET_EMAIL_ENABLED:
+            # Keep the same success response when mail is disabled or the
+            # submitted address does not match an eligible account.
+            return None
+        extra_email_context = kwargs.pop("extra_email_context", None) or {}
+        timeout = settings.PASSWORD_RESET_TIMEOUT
+        extra_email_context["password_reset_timeout_hours"] = timeout // 3600
+        extra_email_context["password_reset_timeout_minutes"] = (timeout + 59) // 60
+        extra_email_context["password_reset_timeout_is_whole_hours"] = timeout % 3600 == 0
+        kwargs["extra_email_context"] = extra_email_context
+        return super().save(*args, **kwargs)
+
+
+class AdminTemporaryPasswordResetForm(forms.Form):
+    VERIFICATION_METHODS = (
+        ("in_person", "対面で社員名簿と照合"),
+        ("approved_video", "承認済みビデオ通話で社内名簿と照合"),
+        ("approved_secondary", "会社承認済みの別経路で確認"),
+    )
+
+    verification_method = forms.ChoiceField(
+        label="本人確認方法", choices=VERIFICATION_METHODS
+    )
+    identity_verified = forms.BooleanField(
+        label="社内手順に沿って本人確認を完了しました"
+    )
+    password1 = forms.CharField(
+        label="一時パスワード",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    password2 = forms.CharField(
+        label="一時パスワード（確認）",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_password2(self):
+        password1 = self.cleaned_data.get("password1")
+        password2 = self.cleaned_data.get("password2")
+        if password1 and password2 and password1 != password2:
+            raise forms.ValidationError("入力したパスワードが一致しません")
+        if password2:
+            validate_password(password2, self.user)
+        return password2

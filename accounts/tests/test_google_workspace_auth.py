@@ -36,12 +36,20 @@ class FakeGoogleFlow:
 
 @override_settings(**GOOGLE_SETTINGS)
 class GoogleWorkspaceLoginTests(TestCase):
-    def create_admin(self, email="manager@example.invalid", *, password=None, attendance_enabled=False):
+    def create_admin(
+        self,
+        email="manager@example.invalid",
+        *,
+        password=None,
+        attendance_enabled=False,
+        must_change_password=False,
+    ):
         user = User.objects.create_user(
             email=email,
             password=password,
             name="Workspace管理者",
             attendance_enabled=attendance_enabled,
+            must_change_password=must_change_password,
         )
         AdminAllowlist.objects.create(user=user, active=True)
         return user
@@ -166,6 +174,7 @@ class GoogleWorkspaceLoginTests(TestCase):
             email="dual-role@example.invalid",
             password="Local-Test-Password-2026!",
             attendance_enabled=True,
+            must_change_password=False,
         )
         force_google_workspace_admin(self.client, user)
 

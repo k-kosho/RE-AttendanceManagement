@@ -6,17 +6,21 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.views import PasswordResetConfirmView
 from django.db import transaction
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.urls import reverse_lazy
 
-from .forms import EmailAuthenticationForm
+from .forms import EmailAuthenticationForm, InitialPasswordChangeForm, PasswordResetRequestForm
 from .google_workspace import (
     ADMIN_AUTH_SESSION_KEY,
     ADMIN_AUTH_SESSION_VALUE,
@@ -233,5 +237,34 @@ class PasswordResetConfirm(PasswordResetConfirmView):
     def form_valid(self, form):
         response = super().form_valid(form)
         self.user.password_reset_required = False
-        self.user.save(update_fields=["password_reset_required"])
+        # Setting a new password through the verified reset link completes the
+        # initial password setup as well.
+        self.user.must_change_password = False
+        self.user.save(update_fields=["password_reset_required", "must_change_password"])
         return response
+
+
+class PasswordResetRequestView(auth_views.PasswordResetView):
+    form_class = PasswordResetRequestForm
+    template_name = "registration/password_reset_form.html"
+    email_template_name = "registration/password_reset_email.txt"
+    subject_template_name = "registration/password_reset_subject.txt"
+    success_url = reverse_lazy("password_reset_done")
+
+
+class InitialPasswordChangeView(auth_views.PasswordChangeView):
+    form_class = InitialPasswordChangeForm
+    template_name = "accounts/initial_password_change.html"
+
+    @method_decorator(sensitive_post_parameters())
+    @method_decorator(csrf_protect)
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.must_change_password:
+            return redirect("home")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_success_url(self):
+        if self.request.session.get(ADMIN_AUTH_SESSION_KEY) == ADMIN_AUTH_SESSION_VALUE:
+            return reverse("management_dashboard")
+        return reverse("attendance_form")

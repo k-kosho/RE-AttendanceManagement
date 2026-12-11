@@ -17,6 +17,7 @@ class AdminAllowlistAuthorizationTests(TestCase):
             password="test-only-password-123",
             name="テスト利用者",
             attendance_enabled=attendance_enabled,
+            must_change_password=False,
         )
 
     def create_admin(self, email):

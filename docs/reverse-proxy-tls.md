@@ -1,5 +1,7 @@
 # リバースプロキシとHTTPS運用
 
+この手順はDocker ComposeをVM上で運用するときのCaddy構成を説明します。RenderではRenderのTLS終端とルーティングを使うため、Caddyコンテナを重ねません。CloudflareをRenderの前段に置く場合のDNS、TLS、WAF、Render既定ドメインからの迂回防止は、別途実環境で設計・確認してください。
+
 ## 通信経路
 
 ```text

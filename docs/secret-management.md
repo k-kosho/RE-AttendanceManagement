@@ -2,7 +2,7 @@
 
 ## 対象値と注入方針
 
-本番では社内のSecret管理サービスからデプロイ実行環境へ値を注入し、その環境でComposeを起動します。管理サービスの選定・権限設定・監査は社内標準に従います。アプリは値を環境変数から読み、設定値や資格情報をソースコードに保存しません。
+本番では選定したクラウドのSecret環境変数機能または社内Secret管理サービスからデプロイ実行環境へ値を注入します。社内Secret管理との連携を使う場合、管理サービスの選定・権限設定・監査は社内標準に従います。アプリは値を環境変数から読み、設定値や資格情報をソースコードに保存しません。
 
 | 環境変数 | 分類 | 扱い・検証 |
 |---|---|---|
@@ -14,6 +14,8 @@
 | `EMAIL_HOST_PASSWORD` | Secret | SMTP認証を使う場合に注入。ユーザー名と必ず対で設定 |
 | `EMAIL_HOST_USER` | Secret相当 | SMTP認証を使う場合に注入。ログやエラーに含めない |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL` | 接続設定 | メール送信経路と送信者。`EMAIL_REQUIRED=true`なら`EMAIL_HOST`必須 |
+| `PASSWORD_RESET_EMAIL_ENABLED` | 機能切替 | メールリセット送信を制御。`true`ならSMTPホストを必須とし、`false`では管理者の本人確認付き初期化を利用 |
+| `PASSWORD_RESET_TIMEOUT_SECONDS` | 内部設定 | 期限付きリセットURLの有効期間（秒）。初期値24時間 |
 | `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DOMAIN`, `PROXY_BIND_ADDRESS` | 内部設定 | 公開先とTLSの構成値。秘密ではないが変更権限を制限 |
 
 ローカル用`.env.example`には空欄または予約済みの例示値だけを置きます。ローカルで値を作る場合は`.env`を作成し、権限を所有者だけに制限します。`.env`や証明書・バックアップ・移行データはGitとDocker build contextから除外されます。
@@ -31,7 +33,7 @@ Composeは`POSTGRES_PASSWORD`を`DATABASE_URL`に組み立てるため、DBパ�
 
 ## 本番環境での注入
 
-本番ではSecret管理サービスのエージェントまたはデプロイ基盤に、Composeを起動するプロセスの環境変数として値を渡します。社内標準が一時ファイルでの受け渡しを求める場合は、所有者限定の権限（例: `0600`）で一時ファイルを作成し、デプロイ終了後に削除します。秘密値をリポジトリ、Compose YAML、コンテナイメージ、コマンドライン引数へ書きません。
+本番では社内Secret管理サービスまたはクラウドデプロイ基盤へ値を登録し、実行環境の環境変数として渡します。VM/Compose構成ではCompose起動プロセスへ注入します。社内標準が一時ファイルでの受け渡しを求める場合は、所有者限定の権限（例: `0600`）で一時ファイルを作成し、デプロイ終了後に削除します。秘密値をリポジトリ、Compose YAML、コンテナイメージ、コマンドライン引数へ書きません。
 
 Composeが起動時に参照する値は`DJANGO_SECRET_KEY`と`POSTGRES_PASSWORD`です。その他の値も同じ保護された環境から注入します。本番は`compose.prod.yaml`を重ねて起動します。メール送信を利用する本番設定では`EMAIL_REQUIRED=true`となり、`EMAIL_HOST`未設定ならDjango起動を拒否します。SMTP認証を使わないRelayではユーザー名・パスワードを両方空にできます。
 
