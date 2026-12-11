@@ -2,7 +2,7 @@
 
 この手順は、既存のSHA-256パスワードを移行せず、Djangoのローカルパスワードを使う一般利用者が初期パスワードを設定するためのものです。管理者専用アカウントはGoogle Workspace認証の対象とし、Djangoの一時パスワードは配布しません。
 
-**現在の実装状況:** Google Workspaceログインはまだ実装されていません。現行の`/management/login/`は開発用のDjangoパスワードログインです。Workspace認証の実装・検証が完了するまでは、この文書の管理者向けURL案内を実運用に送らないでください。
+**現在の実装状況:** `/management/login/`にはGoogle Workspace OpenID Connectログインを実装しています。実Googleアカウントでの動作確認には環境ごとのOAuthクライアント、コールバックURL、Workspaceドメイン設定が必要です。管理者専用アカウントにはDjangoパスワードを配布しません。
 
 ## 初回変更の動作
 

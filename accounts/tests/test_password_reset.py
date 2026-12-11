@@ -11,6 +11,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from accounts.models import AdminAllowlist, User
+from accounts.tests.helpers import force_google_workspace_admin
 from operations.models import AdminExecutionLog
 
 
@@ -190,7 +191,7 @@ class AdminManagedPasswordResetTests(TestCase):
             must_change_password=False,
         )
         self.admin_client = Client()
-        self.admin_client.force_login(self.operator)
+        force_google_workspace_admin(self.admin_client, self.operator)
         self.reset_url = reverse(
             "management_admin:accounts_user_reset_password",
             args=[self.target.pk],

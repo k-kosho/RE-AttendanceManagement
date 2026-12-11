@@ -2,6 +2,7 @@ services:
   web:
     environment:
       DJANGO_DEBUG: "false"
+      GOOGLE_WORKSPACE_LOGIN_ENABLED: "true"
       EMAIL_REQUIRED: "true"
       SESSION_COOKIE_SECURE: "true"
       SESSION_COOKIE_HTTPONLY: "true"

@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import AdminAllowlist, User
+from accounts.tests.helpers import force_google_workspace_admin
 
 
 class InitialPasswordChangeTests(TestCase):
@@ -104,12 +105,45 @@ class InitialPasswordChangeTests(TestCase):
             must_change_password=True,
         )
         AdminAllowlist.objects.create(user=admin, active=True)
-        self.client.force_login(admin)
+        force_google_workspace_admin(self.client, admin)
 
         response = self.client.get(reverse("management_dashboard"))
         self.assertEqual(response.status_code, 200)
         admin.refresh_from_db()
         self.assertTrue(admin.must_change_password)
+
+    def test_dual_role_workspace_admin_can_manage_but_must_change_password_for_attendance(self):
+        admin = self.create_user(
+            email="dual-role@example.com",
+            attendance_enabled=True,
+            must_change_password=True,
+        )
+        AdminAllowlist.objects.create(user=admin, active=True)
+        force_google_workspace_admin(self.client, admin)
+
+        self.assertEqual(self.client.get(reverse("management_dashboard")).status_code, 200)
+        self.assertRedirects(
+            self.client.get(reverse("attendance_form")),
+            reverse("initial_password_change"),
+            fetch_redirect_response=False,
+        )
+        response = self.client.post(
+            reverse("initial_password_change"),
+            {
+                "old_password": self.temporary_password,
+                "new_password1": self.new_password,
+                "new_password2": self.new_password,
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("management_dashboard"),
+            fetch_redirect_response=False,
+        )
+        admin.refresh_from_db()
+        self.assertFalse(admin.must_change_password)
+        self.assertTrue(admin.check_password(self.new_password))
 
     @patch("accounts.management.commands.set_initial_password.sys.stdin")
     @patch("accounts.management.commands.set_initial_password.getpass")

@@ -2,7 +2,7 @@
 
 ## 適用範囲と実装状況
 
-この機能はDjangoのメール・パスワード認証を使う勤怠利用者向けです。Google Workspace専用の管理者アカウントは対象外です。Google Workspaceログイン自体はまだ未実装で、現行の /management/login/ は開発用のDjangoパスワードログインです。Workspace認証が完了するまでは管理者ログインを本番運用に使わないでください。
+この機能はDjangoのメール・パスワード認証を使う勤怠利用者向けです。管理者専用アカウントはGoogle Workspace認証を使うため、このパスワードリセットの対象外です。管理画面の認可はGoogle認証に加えてDBのAdminAllowlistを毎リクエスト確認します。実Googleアカウントによる確認には環境ごとのOAuth設定が必要です。
 
 ## メールで再設定する場合
 
