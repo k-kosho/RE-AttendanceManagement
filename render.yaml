@@ -7,6 +7,8 @@ services:
     preDeployCommand: python manage.py migrate --noinput
     healthCheckPath: /health/
     envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG

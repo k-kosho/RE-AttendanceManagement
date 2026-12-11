@@ -1,6 +1,7 @@
 services:
   web:
     environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
       DJANGO_DEBUG: "false"
       GOOGLE_WORKSPACE_LOGIN_ENABLED: "true"
       EMAIL_REQUIRED: "true"

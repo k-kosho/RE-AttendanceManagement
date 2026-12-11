@@ -18,7 +18,8 @@ Google Apps Script版からDjangoへ移行中の勤怠・請求書管理シス�
 ## 構成
 
 ```text
-config/          Django設定、URL、WSGI
+config/settings/ 共通・local・staging・production別のDjango設定
+config/          URL、WSGI等のDjangoプロジェクト設定
 accounts/        ユーザー、二種類のログイン、管理者許可、移行コマンド
 projects/        PJ、割当、時給増分、役職手当
 attendance/      勤怠・一時保存、入力フォーム、月次集計
@@ -35,7 +36,9 @@ docs/password-reset-operations.md パスワードリセットとメール停止�
 compose.yaml     ローカル・VM運用向けDocker Compose構成
 compose.prod.yaml VM運用向けDjango/Caddy設定
 deploy/Caddyfile VM運用時のTLS終端・Webへのルーティング
-Dockerfile       Gunicorn/Django/WeasyPrint実行イメージ
+Dockerfile       Gunicorn/Django/WeasyPrint本番実行イメージ
+Dockerfile.dev   runserverと自動リロードを使う開発イメージ
+compose.dev.yaml ローカル開発用のソースマウントと開発サーバー設定
 ```
 
 ## ローカル起動と画面確認
@@ -137,7 +140,9 @@ openssl rand -hex 24
 
 `cp`は初回のみ実行します。既に`.env`がある場合は上書きせず、必要な値だけ確認・更新してください。
 
-Django設定は環境変数駆動です。`.env.example`はHTTPのローカル開発用です。本番は`compose.prod.yaml`で`DJANGO_DEBUG=false`、secure Cookie、HTTPSリダイレクト、HSTSを有効にします。本番の`DJANGO_ALLOWED_HOSTS`は空のまま起動できず、明示設定が必要です。
+Django設定は`config/settings/base.py`を共通設定とし、`local.py`、`staging.py`、`prod.py`で環境を分けます。`.env.example`はローカル用の`config.settings.local`と開発Compose上書きを選びます。本番ComposeとRenderは`config.settings.prod`を使い、`DEBUG=False`、secure Cookie、HTTPSリダイレクト、HSTSを有効にします。本番の`DJANGO_ALLOWED_HOSTS`は空のまま起動できず、明示設定が必要です。
+
+ローカル起動時は`.env`の`COMPOSE_FILE`が`compose.dev.yaml`を自動で重ねるため、通常の`docker compose`コマンドで開発用Dockerfile、ソースの読み取り専用マウント、自動リロードを使います。本番VMでは`-f compose.yaml -f compose.prod.yaml`を明示し、開発用上書きを適用しません。
 
 この起動方法では、ホストOSにPython、Node.js、PostgreSQLを個別にインストールしません。Python/DjangoとPDF生成用ライブラリはWebイメージ内、PostgreSQLはDBコンテナ内に入ります。
 
@@ -150,7 +155,8 @@ docker compose ps
 
 | Composeが行うこと | 結果 |
 |---|---|
-| `Dockerfile`からWebイメージをビルド | Python 3.12、Gunicorn、Django、WeasyPrint、Pango、日本語フォント等を含む非root Webコンテナを作成 |
+| `Dockerfile.dev`からWebイメージをビルド | Python 3.12、Django、WeasyPrint、Pango、日本語フォント等を含む非root開発コンテナを作成 |
+| `compose.dev.yaml`を`.env`の`COMPOSE_FILE`で読み込む | ソースコードを読み取り専用でマウントし、Django `runserver`の自動リロードを有効にする |
 | `postgres:17-alpine`イメージを取得 | ローカルPostgreSQLコンテナを作成 |
 | `caddy:2-alpine`イメージを取得 | リバースプロキシを起動。ローカルではHTTP、本番では自動TLSを提供 |
 | `edge`と`data`ネットワークを作成 | CaddyはWebのみ、WebはCaddyとDB、DBは内部ネットワークのみ接続 |
@@ -283,7 +289,7 @@ docker compose exec web python manage.py test
 
 ```sh
 cp .env.example .env.staging
-# .env.stagingでDJANGO_SECRET_KEY、POSTGRES_PASSWORDを生成し、HTTP_PORT=18000と検証環境で承認されたPROXY_BIND_ADDRESSを設定
+# .env.stagingでDJANGO_SETTINGS_MODULE=config.settings.staging、DJANGO_SECRET_KEY、POSTGRES_PASSWORDを設定し、HTTP_PORT=18000と検証環境で承認されたPROXY_BIND_ADDRESSを指定
 docker compose --env-file .env.staging -p attendance-staging up --build -d
 docker compose --env-file .env.staging -p attendance-staging exec web python manage.py migrate
 ```
