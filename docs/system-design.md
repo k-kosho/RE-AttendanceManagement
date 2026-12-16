@@ -102,7 +102,7 @@ flowchart LR
 - `compose.yaml`と`compose.prod.yaml`、`deploy/Caddyfile`はローカルまたはVM運用向けの構成である。ホスト公開ポート、内部ネットワーク、Named Volumeの説明はこのCompose構成に適用する。
 - 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DB容量とバックアップサイズを定期確認する。
 - クラウドDBのバックアップを別の保管先へ定期保存し、復元テストを行う。
-- 一括請求書処理は現行と同様に管理者起動とし、16人規模では同期処理で開始する。時間上限や応答性が問題になった時点でジョブキューを追加する。
+- 請求書の作成・内容確認・提出は各ユーザーが行う。管理者は提出状況の確認、修正依頼、受領確認、全員分PDFの回収を行う。16人規模では通常のWebリクエストで処理し、応答時間が問題になればPDF生成やZIP回収をジョブ化する。
 
 ## 4. 認証・権限設計
 
@@ -126,10 +126,14 @@ flowchart LR
 |---|---:|---:|
 | 自分の勤怠登録・一時保存 | 可 | 可 |
 | 自分の実績、請求書閲覧/取得 | 可 | 可 |
+| 自分の請求書作成・内容確認・提出・修正依頼 | 可 | 勤怠利用資格がある場合に可 |
 | 他人の勤怠/個人情報/請求書閲覧 | 不可 | 可 |
+| 全ユーザーの請求提出状況確認、内容確認、修正依頼、受領確認 | 不可 | 可 |
+| 請求締切の設定・変更、全員分PDFの回収 | 不可 | 可 |
+| 他人の請求書を代理で発行・再発行 | 不可 | 不可 |
 | PJ、割当、時給増分、役職手当管理 | 不可 | 可 |
 | ユーザー名編集、論理削除、管理者リスト管理 | 不可 | 可 |
-| 一括発行、回収、個別再発行、Slack催促 | 不可 | 可 |
+| 提出期限のリマインド、Slack催促 | 不可 | 可 |
 | 管理操作ログ閲覧 | 不可 | 可 |
 
 各リクエストでセッションユーザーを特定し、所有者または管理者権限を確認する。URLに別ユーザーIDを指定するだけで他人のデータを取得できないよう、オブジェクト取得時にも権限条件を適用する。フロントエンドの非表示だけで権限を守らない。
@@ -160,25 +164,31 @@ flowchart LR
 - 役職手当の追加・変更・論理削除。
 - ユーザー一覧、氏名編集、論理削除。削除済みアカウントはログイン、通常一覧、請求対象から除く。
 - 管理者許可リストの追加、状態変更、削除。
-- 一括請求書発行、一括回収、個別再発行。先月以前の月に制限する。
+- 対象月ごとの請求締切設定、全ユーザーの提出状況確認、提出内容の確認、修正依頼、受領確認。
+- 全員分PDFの一括回収と、期限前/期限後の未提出者確認・リマインド。
+- 管理者はユーザーの代わりに請求書を発行しない。勤怠・時給など管理者が管理する元データを修正した場合も、ユーザー本人が内容を再確認して新しい版を発行・提出する。
 - 最新の請求書まとめ投稿への未リアクションユーザーの表示、個別/一括DM。
 - 管理者操作ログを記録し、画面で直近分を確認できるようにする。
-- 一括処理中の二重起動を防ぐロックを使用する。各ユーザーごとの成功/失敗を記録し、失敗者だけ再実行できるようにする。
 
 ### 5.4 請求書とファイル保管
 
-- ユーザーのインボイス登録情報で通常/インボイスのテンプレートを選ぶ。
-- 請求期間、請求番号、住所/振込先、PJ別金額、役職手当、消費税を請求書へ出力する。
-- PDFは請求書レコードに紐づけてPostgreSQLへ保存する。通常の一覧表示ではPDFバイナリ列を読み込まない。
-- ダウンロードルートはログインを必須とし、本人または管理者だけに許可する。
-- 一括回収は指定月のPDFだけをZIP化して管理者に返す。ZIP生成はメモリを過剰に使わないよう一時ファイルを使い、処理後に削除する。
-- 発行済み請求書のPDFと計算内訳は不変の履歴とし、再発行は新しい版として記録する。
+- 各請求対象月の開始前に管理者が提出締切を設定する。締切は対象月単位で画面に表示し、設定/変更は監査ログに記録する。
+- ユーザーは対象月の実績と請求者情報を確認し、自分で請求書を生成する。ユーザーのインボイス登録情報に応じて通常/インボイスのテンプレートを選ぶ。
+- 請求期間、請求番号、住所/振込先、PJ別金額、役職手当、消費税をPDFへ出力する。ユーザーは提出前に画面とPDFの内容を確認する。
+- 内容に問題がなければユーザーが管理者へ提出する。締切まで未提出の場合、管理画面で未提出として識別し、管理者が個別または一括でリマインドできる。
+- ユーザーが不一致を見つけた場合は、対象項目と理由を添えて管理者へ修正依頼を送る。提出後に管理者が不一致を見つけた場合も、理由を付けてユーザーへ差し戻す。修正依頼中の請求書は受領完了にできない。
+- ユーザーが更新できる請求者情報は本人が修正する。勤怠・時給・手当など管理者管理の元データに差異がある場合は管理者が元データを修正する。いずれの場合も請求額を画面上で直接編集させず、修正後にユーザーが新しい請求書版を生成して再確認・再提出する。
+- 管理者は提出された請求書を確認し、問題がなければ受領確認を記録する。これは社内での書類確認完了を示し、支払承認など別の会計承認を意味するものではない。
+- PDFは請求書レコードに紐づけてPostgreSQLへ保存する。通常の一覧表示ではPDFバイナリ列を読み込まない。ダウンロードルートはログインを必須とし、本人または管理者だけに許可する。
+- 管理者による一括回収は受領確認済みの指定月PDFをZIP化して返す。ZIP生成はメモリを過剰に使わないよう一時ファイルを使い、処理後に削除する。
+- 発行済み請求書のPDFと計算内訳は不変の履歴とし、修正・再発行は元の版を残したまま新しい版として記録する。
 - 現行のSheets請求書テンプレートはリポジトリに含まれていないため、完全な見た目の再現には通常/インボイス各テンプレートのPDFまたは複製を移行時に受領する。
 
 ### 5.5 Slack連携
 
 - Bot Tokenはサーバーの`.env`またはSecret管理に保存する。ソースコードやGitへ含めない。
-- 個別請求書発行結果をDM、一括結果をチャンネルへ通知する。
+- 提出受付、修正依頼、受領確認、期限前リマインドを必要に応じてDMで通知する。Slack通知の失敗は提出状態を取り消さない。
+- 管理者向けに未提出者・修正依頼中の件数をチャンネルへ通知する場合、請求書PDF、住所、振込先などをSlack本文へ含めない。
 - 未リアクション確認は請求書チャンネルの最新まとめ投稿を対象にする。
 - Slack APIの失敗は管理画面と操作ログに保存し、処理全体の成功/失敗と分けて表示する。
 - 必要なBot権限は `chat:write`、`im:write`、`reactions:read`。Botを請求書チャンネルへ参加させる。
@@ -198,7 +208,8 @@ flowchart LR
 | Attendance | user、project、content、start_at、end_at、submitted_at、submission_key | UTC保存、画面表示はAsia/Tokyo。金額計算時のレートスナップショットを保存 |
 | AttendanceDraft | user、project、content、start_at、end_at、updated_at | 1ユーザー1件を基本とする |
 | UserBillingProfile | user、発行者名、住所、電話番号、振込情報、invoice登録番号、invoice区分、次回請求番号 | 個人情報の閲覧を管理者と本人に限定 |
-| Invoice | user、period、sequence、version、status、subtotal、tax、total、calculation_snapshot、pdf、issued_at、reissue_of | 同一ユーザー/期間/版を一意に管理 |
+| InvoicePeriod | period、submission_deadline、created_by、updated_by、created_at、updated_at | 対象月ごとの提出締切を一元管理。管理者が設定/変更 |
+| Invoice | user、invoice_period、sequence、version、status、subtotal、tax、total、calculation_snapshot、pdf、issued_at、submitted_at、received_at、correction_requested_at、correction_requested_by、correction_reason、reissue_of | 同一ユーザー/期間/版を一意に管理。発行者はユーザー |
 | AdminExecutionLog | operator、action、period、status、message、started_at、finished_at | パスワード、トークン、銀行情報をログに書かない |
 
 既存のUser ID、PJ IDは移行元IDとして別カラムに保持する。画面の表示値や外部API参照を移行後の主キーに使わない。
@@ -214,6 +225,7 @@ erDiagram
   USER ||--o{ WAGE_UPGRADE : receives
   USER ||--o{ ROLE_ALLOWANCE : receives
   USER ||--o{ INVOICE : owns
+  INVOICE_PERIOD ||--o{ INVOICE : contains
   USER ||--o{ ADMIN_EXECUTION_LOG : operates
   USER ||--o{ PROJECT_ASSIGNMENT : assigned_through
   PROJECT ||--o{ ATTENDANCE : recorded_for
@@ -255,6 +267,15 @@ erDiagram
     uuid user_id FK,UK
     boolean active
     string memo
+  }
+  INVOICE_PERIOD {
+    uuid id PK
+    date period UK
+    datetime submission_deadline
+    uuid created_by FK
+    uuid updated_by FK
+    datetime created_at
+    datetime updated_at
   }
   PROJECT {
     uuid id PK
@@ -305,16 +326,21 @@ erDiagram
   INVOICE {
     uuid id PK
     uuid user_id FK
-    date period
+    uuid invoice_period_id FK
     integer sequence
     integer version
-    string status
+    string status "issued/submitted/correction_requested/received/failed"
     decimal subtotal
     decimal tax
     decimal total
     json calculation_snapshot
     binary pdf
     datetime issued_at
+    datetime submitted_at
+    datetime received_at
+    datetime correction_requested_at
+    uuid correction_requested_by FK
+    text correction_reason
     uuid reissue_of FK
   }
   ADMIN_EXECUTION_LOG {
@@ -348,7 +374,7 @@ erDiagram
   }
 ```
 
-`UK`は一意制約を示す。ProjectAssignmentは`(project_id, user_id)`、WageUpgradeは`(user_id, project_id)`、Invoiceは`(user_id, period, version)`を一意にする。初回請求書はユーザー/期間ごとに1件、再発行は元請求書を`reissue_of`で参照する。AttendanceDraftはユーザーごとに1件とする。AdminExecutionLogの`operator_id`はシステム起動処理等を記録できるようNULLを許容する。
+`UK`は一意制約を示す。ProjectAssignmentは`(project_id, user_id)`、WageUpgradeは`(user_id, project_id)`、Invoiceは`(user_id, invoice_period_id, version)`を一意にする。InvoicePeriodは対象月ごとに一つ作成し、提出締切を保持する。初回請求書はユーザー/期間ごとに1件、修正版は元請求書を`reissue_of`で参照し、旧版を不変で残す。請求書の状態は`issued`（発行済・未提出）、`submitted`（提出済）、`correction_requested`（修正依頼中）、`received`（管理者確認済）、`failed`（生成失敗）とする。修正理由と依頼者を保存し、修正版は新しい版として発行する。既存Invoiceの`period`値は、移行時に対応するInvoicePeriodへ関連付ける。AttendanceDraftはユーザーごとに1件とする。AdminExecutionLogの`operator_id`はシステム起動処理等を記録できるようNULLを許容する。
 
 勤務時間の重複禁止は通常の一意制約では表せない。アプリケーションでユーザー単位のトランザクションロックを取って確認する。必要であれば、PostgreSQLのrange型とexclusion constraintでDB側にも重複制約を設けられるが、初期実装ではDjango ORMとの扱いや移行を単純にするため、アプリ側検査を採用し、並行送信はトランザクションで直列化する。
 
@@ -365,7 +391,7 @@ erDiagram
 - DjangoのCSRF保護、セッション保護、出力エスケープを有効にする。全POSTフォームにCSRFトークンを含める。
 - 個人情報、振込先、パスワードリセットURL、Slack Tokenをアプリケーションログや操作履歴へ出さない。ログインPOSTデータをDjangoの例外レポートから除外し、例外本文に入力値が含まれる可能性があるため、ログには例外クラスのみ残す。
 - ユーザーの論理削除で勤怠や請求履歴は削除しない。保持期間と完全削除・アーカイブ要件は社内規則に合わせて別途決める。
-- 管理者リスト変更、請求書発行/再発行/回収、ユーザー削除を監査ログ対象にする。
+- 管理者リスト変更、請求締切の設定/変更、請求書への修正依頼/受領確認/回収、ユーザー削除を監査ログ対象にする。請求書の発行・提出者は請求書レコードで管理する。
 
 ## 8. バックアップと運用
 
@@ -376,16 +402,16 @@ erDiagram
 - アプリ更新手順: イメージをビルド/デプロイ → デプロイ前にDjangoマイグレーション → `/health/`と起動ログ確認。Render等のPaaSではデプロイ履歴とロールバック機能を使い、Compose/VMでは前イメージへ戻す。DB変更の巻き戻しと復元手順は別途確認する。
 - Django、Pythonベースイメージ、OSパッケージ、依存ライブラリを定期更新する。セキュリティ更新は優先して適用する。
 - Web/DBのログ、DB接続、HTTPヘルスチェック、ストレージとメモリ使用量をクラウド基盤の監視機能で確認する。Cloudflareを導入する場合はWAFログとoriginへの迂回経路も確認する。Compose/VM運用ではコンテナとホストの状態を監視する。
-- 一括請求書は同期処理のためWebインスタンスのメモリ/実行時間を監視する。処理量が増えた場合はジョブキューや別Workerへ分ける。
+- 請求書PDF生成と受領確認済みPDFのZIP回収は同期処理で開始し、Webインスタンスのメモリ/実行時間を監視する。応答時間や処理量が問題になった場合はジョブキューや別Workerへ分ける。
 
 ## 9. 移行計画
 
 1. **資産棚卸し**: DBスプレッドシート、16人分の勤怠/住所情報、請求書テンプレート、発行済みPDF、Slack Botとチャンネルを整理する。
 2. **データ出力**: 個人情報を安全な社内保管領域へ出し、旧IDを保持したCSV等を作成する。移行作業ファイルはGitに含めない。
 3. **新DB投入**: ステージングDBへユーザー、PJ、割当、レート、手当、管理者、勤怠、請求プロファイルを投入する。件数、欠損、参照関係を照合する。
-4. **請求書確認**: 通常/インボイス双方についてサンプルPDFを作り、現行の金額、端数、税、請求番号、住所を照合する。
-5. **権限確認**: 一般ユーザーは自分の情報のみ、管理者は管理機能を利用できることを確認する。
-6. **試行運用**: 一部期間または選定ユーザーで入力から実績表示まで照合し、差異を解消する。
+4. **請求書確認**: 通常/インボイス双方についてサンプルPDFを作り、現行の金額、端数、税、請求番号、住所を照合する。対象月の締切設定、ユーザーによる発行・内容確認・提出、管理者による修正依頼と受領確認も検証する。
+5. **権限確認**: 一般ユーザーは自分の情報と請求書だけを操作でき、管理者は全員分の確認・修正依頼・回収を行えることを確認する。管理者がユーザーに代わって請求書を発行できないことも確認する。
+6. **試行運用**: 一部期間または選定ユーザーで入力から実績表示、ユーザー発行・提出、差し戻し・再提出まで照合し、差異を解消する。
 7. **切替**: 新システムを正式URLで公開する。切替時刻以降の入力先を新システムに一本化し、旧GASは参照用に読み取り停止/保管する。
 8. **旧資産保管**: 旧DBと過去請求書を社内ルールに従って読み取り専用保管し、必要な復元/参照期間の後に廃止を判断する。
 
@@ -400,6 +426,7 @@ erDiagram
 | メール | SMTP/API、送信者アドレス、パスワード再設定メールの可否 |
 | 個人情報保持 | 住所/振込情報、勤怠、請求書PDF、操作ログの保存期間 |
 | 請求書見本 | 通常/インボイスの現行レイアウトと必須記載内容 |
+| 請求書提出運用 | 対象月ごとの締切日、期限後の発行/提出可否、修正依頼の回答目安、最終受領確認者 |
 
 ## 11. コスト
 
@@ -414,6 +441,7 @@ erDiagram
 | 一般ユーザーは独自認証、管理者はGoogleアカウント照合 | 利用者はDjangoメール/パスワード、管理者はGoogle Workspace認証とDB許可リストによる認可 |
 | SHA-256の単純なパスワードハッシュ、実績画面URLに認証情報 | 適応型パスワードハッシュ、セッション認証、HTTPS Cookie |
 | ユーザーごとの勤怠シート/個人情報シート | PostgreSQLの正規化テーブル |
+| 管理者が請求書を発行 | ユーザーが期限までに請求書を発行・確認・提出し、管理者が内容確認・修正依頼・受領確認を行う |
 | Driveのユーザーフォルダー/回収フォルダー | 本人認証付きPDF取得と管理者ZIP回収 |
 | 外部Sheetsテンプレートの一時コピーでPDF出力 | リポジトリで管理するHTML請求書テンプレートからPDF出力 |
 
