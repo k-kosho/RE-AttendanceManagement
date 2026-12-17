@@ -361,6 +361,10 @@ docker compose run -T --rm --no-deps web python scripts/verify_weasyprint.py > a
 
 Pythonイメージのdigest、Debian Snapshotの日付、Python依存を更新するときは、3点を同じ変更で更新して再ビルドします。定期的にセキュリティ更新を取り込み、フォント認識とサンプルPDFを再確認してください。正式な通常請求書・インボイス請求書の帳票見本を受領したら、実際の項目・金額・改ページに合わせてCSSを調整します。Chromium/Playwrightはブラウザー本体と更新対象が増えるため初期採用していません。WeasyPrintで正式帳票のCSS再現性や必要な機能を満たせない場合に再評価します。
 
+以下雛型該当箇所
+HTMLの雛型：templates/billing/invoice.html 
+CSSの雛型：static/css/app.css 
+
 ## 初期セットアップ
 
 本番環境ではWebコンテナ内から初期管理者を作成し、必要に応じて利用者/PJデータを登録します。
