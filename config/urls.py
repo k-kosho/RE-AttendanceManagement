@@ -1,8 +1,9 @@
 from django.contrib.auth import views as auth_views
-from django.urls import include, path
+from django.urls import include, path, re_path
 
 from accounts.admin_site import management_site
 from accounts import views as account_views
+from frontend import views as frontend_views
 from operations import views as operation_views
 
 urlpatterns = [
@@ -23,4 +24,8 @@ urlpatterns = [
     path("management/", operation_views.dashboard, name="management_dashboard"),
     path("management/operations/", include("operations.urls")),
     path("management/db/", management_site.urls),
+    path("api/v1/", include("api.urls")),
+    path("app", frontend_views.app_shell, name="frontend_app_no_slash"),
+    path("app/", frontend_views.app_shell, name="frontend_app"),
+    re_path(r"^app/.+$", frontend_views.app_shell, name="frontend_app_route"),
 ]

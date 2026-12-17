@@ -16,10 +16,11 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \
     && groupadd --system django \
     && useradd --system --gid django --home-dir /app django
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --retries 5 --timeout 120 -r requirements.txt
 COPY --chown=django:django . .
-RUN mkdir -p /app/.cache/fontconfig && chown -R django:django /app/.cache
+RUN mkdir -p /app/.cache/fontconfig /app/staticfiles \
+    && chown -R django:django /app/.cache /app/staticfiles
 USER django
-RUN fc-cache -f
+RUN fc-cache -f && DJANGO_DEBUG=true python manage.py collectstatic --noinput
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]

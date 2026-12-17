@@ -1,6 +1,15 @@
 # 勤怠管理システム
 
-Google Apps Script版からDjangoへ移行中の勤怠・請求書管理システムです。利用者16人と管理者を対象に、Django Templatesの画面、PostgreSQL、Slack Web APIで構成します。本番はクラウド実行を想定し、Render構成案を`render.yaml`に置いています。CloudflareのDNS/WAFと独自ドメインは未設定で、本番切替前に経路と設定を検証します。
+Google Apps Script版から移行中の勤怠・請求書管理システムです。対象は利用者16人と管理者です。採用構成はReact + TypeScriptのフロントエンド、Django 5.2 + Django REST framework (DRF) のバックエンド、PostgreSQLです。本番はクラウド実行を想定し、Render構成案を`render.yaml`に置いています。CloudflareのDNS/WAFと独自ドメインは未設定で、本番切替前に経路と設定を検証します。
+
+## 技術要件と移行方針
+
+- 製品画面はReact + TypeScriptのSPAとし、Viteで開発・ビルドします。勤怠、実績、請求書、管理機能の画面を段階的に移行します。
+- Djangoは認証、DBアクセス、業務ロジック、HTML帳票からのPDF生成を担当します。画面とDjango APIは同一オリジンで提供し、APIは`/api/v1/`に配置します。
+- APIはDjango REST frameworkを使います。ブラウザー認証は既存方針どおりDjangoのサーバー側セッションCookieを使い、状態変更APIにはCSRF保護を適用します。Reactにパスワード、セッションID、OAuth秘密情報を保存しません。
+- 開発時はVite開発サーバーをDockerコンテナ内で起動し、Caddyが`/app/`をViteへ、`/api/`と既存Django画面をWebコンテナへ転送します。本番はViteのビルド成果物をDjangoと同じWebサービスから配信します。
+- Node.jsはフロントエンドの開発・ビルド専用です。本番の常駐サービスにはせず、Docker Composeを使う開発者はホストPCへNode.jsを個別インストールする必要はありません。
+- **移行中:** 既存のDjango Templates画面とURLは、各機能のReact/API移行が完了するまで残します。この基盤追加だけでは、既存画面の業務機能や請求書発行フローは変更されません。
 
 ## 機能
 
@@ -25,6 +34,8 @@ projects/        PJ、割当、時給増分、役職手当
 attendance/      勤怠・一時保存、入力フォーム、月次集計
 billing/         請求情報、請求書/PDF、ZIP回収
 operations/      管理ダッシュボード、請求/Slack運用、操作ログ
+api/             DRF API共通設定とバージョン付きURL
+frontend/        React + TypeScript + ViteのSPA
 integrations/    Slack Web APIクライアント
 templates/       Django画面とPDF帳票
 static/          CSS
@@ -36,9 +47,9 @@ docs/password-reset-operations.md パスワードリセットとメール停止�
 compose.yaml     ローカル・VM運用向けDocker Compose構成
 compose.prod.yaml VM運用向けDjango/Caddy設定
 deploy/Caddyfile VM運用時のTLS終端・Webへのルーティング
-Dockerfile       Gunicorn/Django/WeasyPrint本番実行イメージ
-Dockerfile.dev   runserverと自動リロードを使う開発イメージ
-compose.dev.yaml ローカル開発用のソースマウントと開発サーバー設定
+Dockerfile       Viteビルド + Gunicorn/Django/WeasyPrintの本番イメージ
+Dockerfile.dev   runserverと自動リロードを使うDjango開発イメージ
+compose.dev.yaml Django/Viteの開発サービス、ソースマウントとCaddyルーティング
 ```
 
 ## ローカル起動と画面確認
@@ -155,10 +166,11 @@ docker compose ps
 
 | Composeが行うこと | 結果 |
 |---|---|
-| `Dockerfile.dev`からWebイメージをビルド | Python 3.12、Django、WeasyPrint、Pango、日本語フォント等を含む非root開発コンテナを作成 |
-| `compose.dev.yaml`を`.env`の`COMPOSE_FILE`で読み込む | ソースコードを読み取り専用でマウントし、Django `runserver`の自動リロードを有効にする |
+| `Dockerfile.dev`からWebイメージをビルド | Python 3.12、Django、DRF、WeasyPrint、Pango、日本語フォント等を含む非root開発コンテナを作成 |
+| `frontend`サービスを起動 | Node.js 24上でViteを起動。Reactソースを読み取り専用でマウントし、依存パッケージはDockerの名前付きボリュームに保存 |
+| `compose.dev.yaml`を`.env`の`COMPOSE_FILE`で読み込む | Django `runserver`とViteを自動リロードで起動 |
 | `postgres:17-alpine`イメージを取得 | ローカルPostgreSQLコンテナを作成 |
-| `caddy:2-alpine`イメージを取得 | リバースプロキシを起動。ローカルではHTTP、本番では自動TLSを提供 |
+| `caddy:2-alpine`イメージを取得 | `/app/`をViteへ、`/api/`と既存画面をDjangoへ転送。本番では既存のCaddy設定でDjangoへ転送 |
 | `edge`と`data`ネットワークを作成 | CaddyはWebのみ、WebはCaddyとDB、DBは内部ネットワークのみ接続 |
 | 名前付きボリュームを作成 | PostgreSQLデータとCaddyの証明書・設定データをコンテナ再作成後も保持 |
 
@@ -192,10 +204,10 @@ Google Cloud ConsoleでOAuthクライアント（ウェブアプリケーショ�
 docker compose ps
 ```
 
-`db`、`web`、`proxy`が起動中で、`db`と`web`がhealthyになっていることを確認します。ログは次で確認します。
+`db`、`web`、`frontend`、`proxy`が起動中で、`db`と`web`がhealthyになっていることを確認します。Viteの起動結果もログで確認します。
 
 ```sh
-docker compose logs -f --tail=100 proxy web db
+docker compose logs -f --tail=100 proxy web frontend db
 ```
 
 本番用セキュリティ設定は、本番環境変数を設定してから`python manage.py check --deploy`を実行して確認します。
@@ -205,6 +217,9 @@ docker compose logs -f --tail=100 proxy web db
 | URL | 確認内容 |
 |---|---|
 | `http://localhost:8000/health/` | `ok`が表示され、Caddy経由でWebが応答している |
+| `http://localhost:8000/app/` | Reactの基盤画面とDjango APIの接続状態が表示される |
+| `http://localhost:8000/api/v1/health/` | `{"status":"ok"}`が返る |
+| `http://localhost:8000/api/v1/auth/csrf/` | CSRF token JSONとHttpOnly Cookieが返る |
 | `http://localhost:8000/management/login/` | Google Workspaceログイン画面が表示される（OAuth設定が必要） |
 | `http://localhost:8000/management/` | 管理ダッシュボードが開く |
 | `http://localhost:8000/management/db/` | Django管理画面が開く |
@@ -247,6 +262,15 @@ LOCAL_PORT=8000 ./scripts/run-local-wsl.sh
 - `http://localhost:<LOCAL_PORT>/management/db/` — ローカルテストユーザーやPJを登録する
 
 終了は起動したターミナルで`Ctrl+C`です。この手順で作成したSQLiteデータは`db.sqlite3`に残り、ComposeのPostgreSQLには影響しません。
+
+React開発画面も表示する場合は、別ターミナルでNode.js 22.12以上24系以下を用意して次を実行します。Docker Composeで起動している場合はこの追加設定は不要です。
+
+```sh
+npm ci --prefix frontend
+VITE_API_PROXY_TARGET=http://127.0.0.1:8001 npm --prefix frontend run dev -- --host 0.0.0.0
+```
+
+`http://localhost:5173/app/`を開き、Django APIへの接続状態を確認します。上記は`LOCAL_PORT=8001`の場合です。Viteは`/api/`の要求を指定したDjangoポートへ中継します。
 
 利用者画面も確認する場合は、管理画面で勤怠利用可能なテストユーザーと、全員公開またはそのユーザーに割り当てたPJを登録します。WSLからDjangoを直接起動した場合は`http://localhost:<LOCAL_PORT>/login/`からテストユーザーで入り、勤怠入力、履歴、月次実績を確認します。Docker Composeで起動した場合はポート`8000`です。ローカル確認には実データや本物の銀行情報を使わないでください。
 
@@ -436,6 +460,7 @@ Slack Botには `chat:write`、`im:write`、`reactions:read` を付与し、請�
 
 ## 実装状況と残作業
 
+- React + TypeScript + ViteのSPA基盤とDjango REST frameworkのAPI基盤を追加しました。React画面は`/app/`、APIは`/api/v1/`です。現時点のReact画面は起動/API疎通確認用で、勤怠・請求・管理の業務画面は既存Django Templatesのままです。
 - Djangoへの置き換え用ベースライン実装を追加しました。WSL上での直接起動と、Windowsからの`localhost:8001`アクセス（ヘルスチェック、管理ログイン画面、未ログイン時の管理画面リダイレクト）を確認済みです。Snap版Dockerの公開ポートはこのWSL環境からWindowsブラウザーへ到達しなかったため、同環境では上記の直接起動手順を使ってください。既存データを使った業務照合と本番クラウドへのデプロイは未確認です。
 - 現行のSheets請求書テンプレートはリポジトリにないため、PDFの見た目は初期HTMLテンプレートです。既存帳票の再現には通常/インボイス各テンプレートの見本が必要です。
 - クラウドアカウントとプラン、DNS/独自ドメイン、SMTP、Slack権限、データ移行用CSVは実環境側で用意が必要です。

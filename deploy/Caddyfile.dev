@@ -1,0 +1,14 @@
+:80 {
+	encode zstd gzip
+	@api path /api/*
+	handle @api {
+		reverse_proxy web:8000
+	}
+	@app path /app /app/*
+	handle @app {
+		reverse_proxy frontend:5173
+	}
+	handle {
+		reverse_proxy web:8000
+	}
+}

@@ -1,3 +1,10 @@
+FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS frontend-build
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 ARG DEBIAN_SNAPSHOT=20261201T000000Z
@@ -16,8 +23,9 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \
     && groupadd --system django \
     && useradd --system --gid django --home-dir /app django
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --retries 5 --timeout 120 -r requirements.txt
 COPY --chown=django:django . .
+COPY --from=frontend-build --chown=django:django /frontend/dist/ /app/frontend/dist/
 RUN mkdir -p /app/staticfiles /app/.cache/fontconfig \
     && chown -R django:django /app/staticfiles /app/.cache
 USER django

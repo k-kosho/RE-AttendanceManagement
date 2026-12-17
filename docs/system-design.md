@@ -1,12 +1,12 @@
 # 勤怠管理システム 再構築設計書
 
-- 状態: ベースライン実装済み。実データ照合・本番デプロイ前
+- 状態: React SPA/APIの基盤と既存Djangoバックエンドを実装済み。業務画面のReact移行、実データ照合、本番デプロイは未完了
 - 対象: インターン生16人と管理者
 - 対象外: 現行データの実移行、DNS/サーバー構築、Slack/Gmail等の外部アカウント変更
 
 ## 1. 目的
 
-Google Apps Script (GAS) を実行基盤にする現行システムを、クラウド上で運用するDjango Webアプリへ置き換える。リポジトリにはRender Web ServiceとPostgreSQLの構成案（`render.yaml`）があり、利用するクラウドアカウント、独自ドメイン、CloudflareのDNS/WAF設定は本番切替前に確定・検証する。Docker Composeはローカル検証と、必要な場合のVM運用に使う。
+Google Apps Script (GAS) を実行基盤にする現行システムを、React SPAとDjango REST APIを使うクラウドWebアプリへ置き換える。Reactの静的ファイルとAPIは同一オリジンで配信し、PostgreSQLはDjangoだけが利用する。リポジトリにはRender Web ServiceとPostgreSQLの構成案（`render.yaml`）があり、利用するクラウドアカウント、独自ドメイン、CloudflareのDNS/WAF設定は本番切替前に確定・検証する。Docker Composeはローカル検証と、必要な場合のVM運用に使う。
 
 現行の利用権限は維持する。
 
@@ -16,23 +16,27 @@ Google Apps Script (GAS) を実行基盤にする現行システムを、クラ�
 
 ## 2. 技術選定
 
-### 2.1 採用案
+### 2.1 採用技術
 
 | 層 | 採用技術 | 使い方 |
 |---|---|---|
 | 言語 | Python 3.12 | サーバー側の業務処理 |
-| Webフレームワーク | Django 5.2 LTS | 画面、フォーム、認証、セッション、CSRF保護、DBアクセス、マイグレーション |
+| バックエンド | Django 5.2 LTS | 認証、セッション、CSRF保護、API、業務ロジック、DBアクセス、マイグレーション |
+| API | Django REST framework | JSON API、Serializerによる入力検証/変換、サーバー側の権限確認 |
 | DB | PostgreSQL 17以上のサポート対象版 | 全業務データ、ユーザー、監査ログ、請求書ファイル |
-| UI | Django Templates + HTML/CSS/少量のJavaScript | サーバー描画型の画面。SPAや別フロントエンドサーバーは設けない |
-| 実行方式 | クラウド上のWebサービス + PostgreSQL（Render構成案あり） | 本番はクラウドの実行基盤とDBを使う。Docker Compose/CaddyはローカルとVM運用向け |
+| フロントエンド | React + TypeScript | 利用者/管理者のSPA。勤怠、実績、請求、管理画面を共通部品で実装 |
+| フロントエンド開発/ビルド | Vite | 開発時のHMRと本番用静的アセット生成。Node.jsはビルド時だけ使用 |
+| 実行方式 | 同一オリジンのReact静的ファイル + Django API + PostgreSQL | Renderでは単一Web ServiceからReactアセットとAPIを提供する構成を想定。Docker Compose/CaddyはローカルとVM運用向け |
 | 外部API | Slack Web API | 通知、DM、チャンネル投稿/リアクション取得 |
-| PDF | WeasyPrint | DjangoテンプレートのHTML/CSSから通常請求書とインボイス請求書をサーバーで生成 |
+| PDF | WeasyPrint | Django側で通常請求書とインボイス請求書をサーバー生成 |
 
 Django 5.2 は長期サポート版で、公式には少なくとも3年間のセキュリティ更新が案内されている。Django 5.2 は Python 3.10〜3.14をサポートする。Python 3.12はライブラリの対応範囲が広く、Dockerイメージで固定しやすい保守的な選択として採用する。更新時はDjangoのパッチ版を定期的に追従する。[Django 5.2リリース情報](https://docs.djangoproject.com/en/5.2/releases/5.2/)
 
 ### 2.2 Djangoを選ぶ理由
 
-この規模では、Web画面、APIサーバー、認証サービス、管理画面を別々に運用する必要がない。Djangoなら一つのプロセスとコードベースでログイン、権限確認、入力検証、画面描画、DBトランザクションを扱える。管理者画面の基盤も備わっており、PJ/手当などのCRUDを手書きする量を抑えられる。利用者向けの入力画面と勤怠確認画面は既存要件に合わせて専用テンプレートを作る。
+Reactを画面に採用しても、既存のDjangoバックエンドとデータモデルを維持する。Djangoは認証、セッション、CSRF保護、API、業務ルール、DBトランザクション、マイグレーションを担い、画面をHTMLテンプレートで描画する役割はReactへ移す。API層にはDjango REST framework（DRF）を追加する。ReactとAPIを同一オリジンで提供し、別々の本番サービスやCORS設定を避ける。
+
+製品画面は利用者用・管理者用ともReactで実装する。Django Adminは運用担当者向けの低レベル保守画面として必要に応じて残すが、日常の管理機能をDjango Adminに依存させない。PJや手当などの業務画面はReactからDRF APIを利用する。
 
 利用者と管理者ではログイン画面と本人確認方法を分ける。利用者はDjango標準のメールアドレス・パスワード認証、管理者はGoogle Workspace認証を使い、管理者のMFAはWorkspace組織ポリシーで必須にする。アプリはどちらもDjangoのUserとサーバー側セッションを使う。管理者としての認可はDBの許可リストで各リクエスト時に確認する。同一人物が両方の役割を持つ場合は同じUserレコードへGoogleアカウントを紐付ける。利用者パスワードにはDjango標準のPBKDF2-SHA256を使い、ソルト・反復回数を含む適応型ハッシュとする。[Djangoのパスワード管理](https://docs.djangoproject.com/en/5.2/topics/auth/passwords/)
 
@@ -48,19 +52,27 @@ Python/DjangoはGASとは異なり、データ処理を一般的な言語・フ�
 
 16人ならSQLiteでも動作するが、本番業務で同時更新、制約、バックアップ復元、DB分離を明確にするためPostgreSQLを採用する。PostgreSQLはComposeの内部専用ネットワークに置き、ホストポートを公開しない。
 
-### 2.4 UIにSPAを採用しない理由
+### 2.4 React SPAとAPIを採用する理由
 
-このシステムの画面は勤怠入力、一覧、集計、管理CRUDが中心で、複雑なクライアント側状態やリアルタイム更新を必要としない。そのためDjango TemplatesでHTMLをサーバー描画するMPAを採用し、Django Forms、セッション認証、CSRF、サーバー側の権限確認を同じプロジェクトに置く。MPAのページ遷移だけでUXが悪くなるとはみなさず、画面の構成・入力エラー表示・CSSで使いやすさを整える。局所的な部分更新が必要になった場合は小さなJavaScript拡張を検討する。
+勤怠提出、実績確認、請求書の発行・内容確認・提出、管理画面をReact + TypeScriptのSPAとして実装する。共通のフォーム部品、表、入力状態、エラー表示を再利用でき、画面間の遷移や入力途中の状態を一貫して扱いやすい。Reactを採用するだけでUXが自動的に改善するわけではないため、操作手順、アクセシビリティ、レスポンシブ表示、エラー回復を画面要件と受入確認に含める。
 
-Django Formsはブラウザーから送られるHTMLフォームの入力検証と再表示を担う。DRF SerializerはAPIの入力/出力データを検証・変換するもので、Formsを置き換えるものではない。このアプリでは独立したSPA/APIクライアントを設けないため、初期構成にDRFを追加しない。
+ビルドにはViteを使い、ルーティングにはReact Routerを使う。利用者が限定された業務画面であり、検索エンジン向け描画やサーバーサイドレンダリングは必要ないため、Next.js等を初期導入せず、静的SPAとDjango APIに絞る。Node.jsは開発サーバーとフロントエンドのビルドにだけ使い、本番の実行時サービスには加えない。React公式も、フレームワークが要件に合わずゼロから構成する場合にVite等のビルドツールを案内している。[Reactアプリの構築](https://react.dev/learn/build-a-react-app-from-scratch)
 
-React等のSPAと独立APIを採用すると、フロントエンドのビルド・配信、APIの認証・権限・入力検証、型やAPI契約、フロントとバックエンド双方の依存関係を保守する。オフライン動作、複雑な画面状態、リアルタイム性、別クライアントからのAPI利用が必要になった時点で再評価する。その場合はDRF SerializerをAPIデータの検証・変換に使う。Django FormsはHTMLフォームの入力処理に使うため、Serializerと単純な一対一の置き換えではない。
+段階移行中は、Reactの基盤画面を`/app/`に置き、既存のDjango Templates画面とURLを維持する。現在の`/app/`は起動とAPI疎通を確認するためのシェルで、業務画面はまだ移していない。各画面の移行時にReact側のルートとAPIを実装し、利用者向けの最終URLを既存導線との整合を保ちながら切り替える。
+
+画面のフォームはReactで操作性を担い、クライアント側の検証は即時の入力案内に使う。サーバー側のDRF Serializerが入力検証・型変換の最終責任を持つ。Django FormsはHTMLフォームの検証と再表示を担うため、APIを使うSPAではDRF Serializerに役割を移す。API契約、フロントエンドの依存関係、ビルド、画面/API間の統合テストが増えるため、実装では機能単位に分けて保守する。
+
+DRFのSessionAuthenticationとDjangoのサーバー側セッションを維持する。ブラウザーとReactアプリ、APIは同一オリジンに置き、CORSを不要にする。CSRF保護を継続し、状態を変更するAPI要求にはCSRFトークンを付ける。認可、所有者フィルタ、管理者許可リスト照合はAPIごとにサーバー側で必ず実施し、Reactでボタンや画面を隠すことをセキュリティ境界にしない。DRFのSessionAuthenticationでは未認証要求とCSRF検証の扱いに注意し、ログインAPIも明示的に保護する。[DRF SessionAuthentication](https://www.django-rest-framework.org/api-guide/authentication/)
+
+この方式はDjangoバックエンドとReactのビルド成果物を統合して配信できる。Vite公式のバックエンド統合手順も、バックエンドがHTMLを提供し、Viteのビルド済みアセットを読み込む構成を説明している。[Vite Backend Integration](https://vite.dev/guide/backend-integration)
 
 ### 2.5 クラウド実行環境とDocker Compose
 
 本番はクラウドのWeb実行環境とPostgreSQLを利用する。`render.yaml`にRender Web ServiceとPostgreSQLの構成案を定義している。実際のクラウドアカウント、独自ドメイン、バックアップ設定、公開ネットワークは利用許可の取得後に確定する。CloudflareはDNS・プロキシ/WAFの前段候補だが、DNS切替、WAFルール、クラウド側の既定URLからの迂回防止は未適用・未検証として扱う。
 
-Docker Composeはローカル開発・検証と、VM上で自己管理する場合の再現可能なサービス定義として維持する。VM運用ではCaddyがTLS終端とリバースプロキシを担い、WebとDBのポートをホストへ公開しない。RenderのようなPaaSでは通常、TLS終端と外部ルーティングはクラウド基盤側が担うため、Caddyを重ねず、サービスの内部接続とプロキシヘッダーを選定先の仕様に合わせる。
+本番ではReactのViteビルド成果物とDjango/DRFを同じWeb Serviceから提供する。Node.jsはマルチステージイメージのビルド段階だけに置き、実行段階はPython/Djangoとする。`/api/`はDRFへ、それ以外の画面ルートはReactの`index.html`へルーティングし、Reactのクライアントルートを直接開いた場合もSPAへ戻す。静的アセットはハッシュ付きファイル名で配信し、HTMLとAPIのキャッシュ方針を分ける。
+
+Docker Composeはローカル開発・検証と、VM上で自己管理する場合の再現可能なサービス定義として維持する。開発時はVite開発サーバーを使い、`/api/`をDjangoへプロキシする。本番用Compose/VMではCaddyがTLS終端とリバースプロキシを担い、WebとDBのポートをホストへ公開しない。RenderのようなPaaSでは通常、TLS終端と外部ルーティングはクラウド基盤側が担うため、Caddyを重ねず、サービスの内部接続とプロキシヘッダーを選定先の仕様に合わせる。
 
 VM用リバースプロキシにはCaddyを採用する。単一Webサービスの構成では自動HTTPSと短い設定で運用でき、現行の用途でNginxの細かな接続制御や高負荷時のバッファリングを必要としないためである。Nginxを標準化している社内環境、複数の上流サービス、専用のキャッシュ/接続制御が必要になれば再評価する。PaaSではCaddy/Nginxを追加せず、基盤のロードバランサーを使う。
 
@@ -78,9 +90,9 @@ Chromium/PlaywrightによるPDFも候補だが、ヘッドレスブラウザー�
 
 | 候補 | 利点 | 課題 | 判断 |
 |---|---|---|---|
-| Django + PostgreSQL | 認証、管理、フォーム、ORM、マイグレーションを一つにまとめられる。Pythonの一般的な保守体制を利用できる | Python/Djangoの運用知識が必要 | **採用**。小規模な業務アプリの構成要素を最小化できる |
+| Django + DRF + React + TypeScript + PostgreSQL | Djangoの認証・業務ロジック・ORMを維持しながら、画面とAPIを明確に分離できる。共通部品を作りやすい | フロントとAPIの依存関係、ビルド、API契約、統合テストを保守する | **採用**。既存Django基盤を活かし、業務画面をReactで段階的に統一する |
 | Node.js/Express + PostgreSQL | 既存コードにJavaScriptがある。画面とサーバーで同じ言語を使える | 認証、管理画面、入力検証等の設計・組み合わせを個別に決める必要がある | 不採用。GASのJavaScript資産はApps Script APIに依存し、そのままNodeへ移せる業務モジュールは限定的 |
-| FastAPI + React + PostgreSQL | API設計とフロントUIの自由度が高い | APIとSPAの2層、認証連携、ビルド/配信を運用する | 不採用。現行機能に対して層が多い |
+| FastAPI + React + PostgreSQL | API設計とフロントUIの自由度が高い | 既存Djangoの認証・モデル・業務コードを移し替える必要がある | 不採用。既存Django基盤を置き換える利点が小さい |
 | Laravel + PostgreSQL | フルスタック機能と管理系機能が揃っている | PHP/Laravelを保守する知識が必要 | 実現可能な代替。社内のPHP標準がある場合は再検討する |
 | GAS + Sheets | 追加のサーバーを用意せず始められる | 実行者権限、シート構造、画面処理が密結合し、今回の置き換え目的を満たさない | 不採用 |
 
@@ -90,7 +102,7 @@ DNSには既存またはCloudflareのDNSサービスを利用できる。Cloudfl
 
 ```mermaid
 flowchart LR
-  U[インターン生・管理者のブラウザー] -->|HTTPS| WEB[クラウドWebサービス<br/>Django / Gunicorn]
+  U[インターン生・管理者のブラウザー] -->|HTTPS: React SPAとAPIは同一オリジン| WEB[クラウドWebサービス<br/>React静的アセット + Django / DRF / Gunicorn]
   WEB -->|private connection| DB[(クラウドPostgreSQL)]
   WEB -->|HTTPS API| SLACK[Slack Web API]
   DB -->|定期バックアップ| BK[クラウド外の保管先]
@@ -98,6 +110,7 @@ flowchart LR
 ```
 
 - 本番クラウドではWebサービスからDBへプライベート接続し、DBをインターネットへ公開しない。`render.yaml`はこの構成の案であり、実環境の公開設定はデプロイ前に検証する。
+- ブラウザー向けReactアセットと`/api/`のDRFエンドポイントは同一オリジン・同一Web Serviceから配信し、フロントエンド専用の本番サービスは設けない。API以外のクライアントルートはSPAのエントリーポイントへ返す。
 - Cloudflareを前段に置く場合はDNS、TLSモード、WAF、レート制限を決め、クラウド提供の既定URLからWAFを迂回できないかを検証する。現時点でCloudflare設定済みとは扱わない。
 - `compose.yaml`と`compose.prod.yaml`、`deploy/Caddyfile`はローカルまたはVM運用向けの構成である。ホスト公開ポート、内部ネットワーク、Named Volumeの説明はこのCompose構成に適用する。
 - 請求書PDFはPostgreSQLの`bytea`列に保持する。PDFが増えるため、DB容量とバックアップサイズを定期確認する。
@@ -108,8 +121,11 @@ flowchart LR
 
 ### 4.1 認証
 
-- ログイン画面を利用者用(`/login`)と管理者用(`/management/login`)に分ける。画面ごとに案内文、成功後の遷移先、認可条件を分ける。
+- React Router上のログイン画面を利用者用(`/login`)と管理者用(`/management/login`)に分ける。認証処理はDjango APIが行い、画面ごとに案内文、成功後の遷移先、認可条件を分ける。
 - 利用者はDjango標準のメールアドレス・パスワード認証を使い、管理者はGoogle Workspace認証を使う。管理者画面の認可はDBの管理者許可リストでも毎リクエスト確認する。
+- SPAは同一オリジンの認証APIを`fetch`し、`credentials: "same-origin"`を指定する。利用者のログイン状態はDjangoセッションCookieで保持し、アクセストークンを`localStorage`や`sessionStorage`へ保存しない。セッションCookieの値はReactコードから読めない設定を維持する。
+- `CSRF_COOKIE_HTTPONLY=True`の構成では、ReactはDjangoのCSRF bootstrap endpointからマスク済みCSRF tokenを取得し、POST/PUT/PATCH/DELETE要求に`X-CSRFToken`として送る。ログインPOSTもCSRF保護対象とする。DRFのSessionAuthenticationは未認証要求にもCSRFを課さない場合があるため、ログインAPIには明示的なCSRF保護を適用する。
+- 管理者ログインはGoogle Workspaceへの遷移をDjango側で開始・完了し、OAuthのstate、nonce、redirect URI検証をバックエンドで行う。認証後は同じDjangoセッションを発行し、SPAの管理画面へ戻す。Googleクライアント秘密情報をReactのビルド成果物に含めない。
 - 管理者のGoogle Workspace認証では、組織が管理するGoogleアカウントとMFAを使う。アプリ内のDjangoパスワードを管理者へ配布しない。
 - 管理者用画面ではGoogle Workspace認証後にDBの許可リストを照合する。利用者用画面から管理者専用アカウントで認証された場合は勤怠利用アカウントがなければ利用者画面へ入れない。同一人物が両方の役割を持つ場合は、同じUserレコードへGoogleアカウントを紐付ける。
 - 一般ユーザーの公開新規登録は行わない。初期アカウントと初期管理者アカウントは移行作業/初期セットアップで作成し、以降の追加・無効化は管理者操作に限定する。管理者専用アカウントには勤怠利用資格を付与しない。
@@ -137,6 +153,8 @@ flowchart LR
 | 管理操作ログ閲覧 | 不可 | 可 |
 
 各リクエストでセッションユーザーを特定し、所有者または管理者権限を確認する。URLに別ユーザーIDを指定するだけで他人のデータを取得できないよう、オブジェクト取得時にも権限条件を適用する。フロントエンドの非表示だけで権限を守らない。
+
+Reactからのデータ要求はDRF APIに集約する。Serializerで入力を検証し、API view/permissionとQuerySetでユーザー所有者または有効な管理者の範囲を強制する。AdminAllowlistの状態は管理系APIの各リクエストで確認する。React Routerのガードは利用者の画面遷移を案内する用途に限り、権限の根拠にしない。
 
 ## 5. 機能設計
 
@@ -386,9 +404,9 @@ erDiagram
 - `SECRET_KEY`、DB接続情報、Slack Bot Token、メール資格情報、Google OAuth Secretはローカル`.env`、クラウドのSecret環境変数、または社内Secret管理へ保存する。本番はデプロイ基盤へ安全に注入し、値をGit、イメージ、コマンド履歴へ保存しない。`.env`、鍵、証明書、バックアップ、移行データはGitとDocker build contextから除外する。
 - 本番のDjango Secret KeyとPostgreSQL接続値は起動時に検証し、空欄・不正形式ならFail-fastする。メール送信を必須にする本番構成ではSMTPホストを必須とし、SMTPのユーザー名とパスワードは対で設定する。Slack資格情報はSlack機能利用時に検証する。
 - パスワードはDjango標準のPBKDF2-SHA256ハッシュとパスワード検証機能を利用する。DB、ログ、URL、エラー通知へ平文パスワードを出さない。
-- 利用者用と管理者用のログイン画面は別ルートとするが、認証情報は一つのDjango Userに集約する。認証後に利用者用/管理者用の権限条件を各リクエストで確認する。
+- 利用者用と管理者用のログイン画面はReact Routerの別ルートとし、認証情報は一つのDjango Userに集約する。認証後に利用者用/管理者用の権限条件をAPIリクエストごとに確認する。
 - DjangoのセッションはPostgreSQLに保存し、CookieにはセッションIDのみを含める。`SESSION_COOKIE_SECURE=True`、`SESSION_COOKIE_HTTPONLY=True`、`SESSION_COOKIE_SAMESITE='Lax'`を設定する。
-- DjangoのCSRF保護、セッション保護、出力エスケープを有効にする。全POSTフォームにCSRFトークンを含める。
+- Django/DRFのCSRF保護とセッション保護を有効にし、Reactは状態変更APIへCSRFトークンを付ける。React側では通常のテキスト描画を使い、`dangerouslySetInnerHTML`の使用を避ける。サーバー側のテンプレートを使う場合はDjango標準のオートエスケープを維持する。
 - 個人情報、振込先、パスワードリセットURL、Slack Tokenをアプリケーションログや操作履歴へ出さない。ログインPOSTデータをDjangoの例外レポートから除外し、例外本文に入力値が含まれる可能性があるため、ログには例外クラスのみ残す。
 - ユーザーの論理削除で勤怠や請求履歴は削除しない。保持期間と完全削除・アーカイブ要件は社内規則に合わせて別途決める。
 - 管理者リスト変更、請求締切の設定/変更、請求書への修正依頼/受領確認/回収、ユーザー削除を監査ログ対象にする。請求書の発行・提出者は請求書レコードで管理する。
