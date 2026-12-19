@@ -83,9 +83,9 @@ def build_invoice_archive(*, period):
     file_obj = TemporaryFile()
     try:
         with ZipFile(file_obj, "w", compression=ZIP_DEFLATED) as archive:
-            invoices = Invoice.objects.filter(pk__in=latest_by_user.values()).select_related("user").defer("calculation_snapshot").order_by("user__full_name")
+            invoices = Invoice.objects.filter(pk__in=latest_by_user.values()).select_related("user").defer("calculation_snapshot").order_by("user__name")
             for invoice in invoices.iterator(chunk_size=2):
-                safe_name = re.sub(r"[^\w-]", "_", invoice.user.full_name, flags=re.UNICODE).strip("._")[:60] or "user"
+                safe_name = re.sub(r"[^\w-]", "_", invoice.user.name, flags=re.UNICODE).strip("._")[:60] or "user"
                 name = f"{safe_name}_{str(invoice.user_id)[:8]}_{period:%Y%m}_v{invoice.version}.pdf"
                 archive.writestr(name, bytes(invoice.pdf))
         file_obj.seek(0)

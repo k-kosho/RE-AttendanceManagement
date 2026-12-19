@@ -72,18 +72,22 @@ class Command(BaseCommand):
             user, created = User.objects.get_or_create(
                 legacy_id=legacy_id,
                 defaults={
-                    "email": email, "full_name": row.get("name") or email,
+                    "email": email, "name": row.get("name") or email,
                     "attendance_enabled": legacy_active(row.get("attendance_enabled")),
                     "slack_user_id": row.get("slack_user_id", "").strip(),
                     "is_active": deleted_at is None and legacy_active(row.get("active")),
                     "deleted_at": deleted_at,
-                    "password_reset_required": True,
+                    "password_reset_required": legacy_active(row.get("attendance_enabled")),
+                    "must_change_password": legacy_active(row.get("attendance_enabled")),
                 },
             )
             if created:
-                # Random unrevealed secret makes the account eligible for Django's reset flow.
-                user.set_password(secrets.token_urlsafe(48))
-                user.password_reset_required = True
+                # Only local-password accounts need a temporary password/reset flow.
+                if user.attendance_enabled:
+                    user.set_password(secrets.token_urlsafe(48))
+                else:
+                    user.set_unusable_password()
+                user.password_reset_required = user.attendance_enabled
                 user.save(update_fields=["password", "password_reset_required"])
             elif user.email != email:
                 raise CommandError(f"legacy_id={legacy_id} は異なるメールアドレスに紐付いています")
@@ -171,7 +175,7 @@ class Command(BaseCommand):
             Attendance.objects.get_or_create(
                 user=user, project=project, start_at=start, end_at=end,
                 defaults={"project_name_snapshot": row.get("project_name") or project.name,
-                          "content": row.get("content", ""),
+                          "work_content": row.get("content", ""),
                           "rate_snapshot": {"migration": "legacy"}},
             )
         counts["attendance"] = Attendance.objects.filter(user__in=users.values()).count() if users else 0
@@ -186,7 +190,7 @@ class Command(BaseCommand):
             if not user or (project_id and not project):
                 raise CommandError(f"一時保存の参照が見つかりません: user={user_id}, project={project_id}")
             AttendanceDraft.objects.update_or_create(user=user, defaults={
-                "project": project, "content": row.get("content", ""),
+                "project": project, "work_content": row.get("content", ""),
                 "start_at": parse_datetime(row.get("start_at")),
                 "end_at": parse_datetime(row.get("end_at")),
             })
@@ -195,16 +199,16 @@ class Command(BaseCommand):
             email = str(row.get("email", "")).strip().lower()
             user = User.objects.filter(email=email).first()
             if not user:
-                # Admins used to authenticate through Google and may not be present
-                # in the attendance-user sheet. Create a separate, attendance-disabled
-                # Django account that must use the password-reset flow before login.
+                # Workspace-only admins may not be present in the attendance-user sheet.
+                # Create an account for allowlist mapping without a local password.
                 user = User.objects.create_user(
                     email=email,
-                    full_name=email.split("@", 1)[0][:120] or "管理者",
-                    password=secrets.token_urlsafe(48),
+                    name=email.split("@", 1)[0][:120] or "管理者",
+                    password=None,
                     attendance_enabled=False,
                     is_active=legacy_active(row.get("active")),
-                    password_reset_required=True,
+                    password_reset_required=False,
+                    must_change_password=False,
                 )
                 counts["admin_only_users"] = counts.get("admin_only_users", 0) + 1
             AdminAllowlist.objects.update_or_create(user=user, defaults={"active": legacy_active(row.get("active")), "memo": row.get("memo", "")})
