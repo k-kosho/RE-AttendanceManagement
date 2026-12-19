@@ -114,11 +114,18 @@ class ManagedUserAdmin(UserAdmin):
 
     @admin.action(description="選択した利用者を論理削除")
     def logically_delete_users(self, request, queryset):
-        for user in queryset.exclude(pk=request.user.pk):
-            user.deleted_at = timezone.now()
-            user.is_active = False
-            user.save(update_fields=["deleted_at", "is_active"])
-            self.log_change(request, user, "論理削除")
+        for user in queryset.filter(deleted_at__isnull=True).exclude(pk=request.user.pk):
+            with transaction.atomic():
+                user.deleted_at = timezone.now()
+                user.is_active = False
+                user.save(update_fields=["deleted_at", "is_active"])
+                self.log_change(request, user, "論理削除")
+                AdminExecutionLog.record_completed(
+                    operator=request.user,
+                    action="利用者論理削除",
+                    status=AdminExecutionLog.Status.SUCCESS,
+                    message=f"target_user_id={user.pk}",
+                )
 
     def has_delete_permission(self, request, obj=None):
         return False
