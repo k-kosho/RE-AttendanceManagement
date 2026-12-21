@@ -10,7 +10,7 @@ from django.utils import timezone
 from weasyprint import HTML
 
 from attendance.services import monthly_worktime
-from .models import Invoice, UserBillingProfile
+from .models import Invoice, InvoicePeriod, UserBillingProfile
 
 
 class InvoiceError(Exception):
@@ -50,16 +50,17 @@ def _payment_due_date(today):
 @transaction.atomic
 def issue_invoice(*, user, period, reissue=False):
     validate_period(period)
+    invoice_period, _ = InvoicePeriod.objects.get_or_create(period=period)
     profile, _ = UserBillingProfile.objects.select_for_update().get_or_create(user=user)
     required_profile = [profile.legal_name, profile.address, profile.bank_name, profile.branch_name, profile.account_type, profile.account_number, profile.account_holder]
     if not all(required_profile):
         raise InvoiceError("請求情報の発行者名、住所、振込先を先に登録してください")
-    original = Invoice.objects.filter(user=user, period=period, reissue_of__isnull=True).first()
+    original = Invoice.objects.filter(user=user, invoice_period=invoice_period, reissue_of__isnull=True).first()
     if original and not reissue:
         raise InvoiceError("この月の請求書は発行済みです。再発行を選択してください")
     if reissue and not original:
         raise InvoiceError("再発行する請求書が見つかりません")
-    version = (Invoice.objects.filter(user=user, period=period).order_by("-version").values_list("version", flat=True).first() or 0) + 1
+    version = (Invoice.objects.filter(user=user, invoice_period=invoice_period).order_by("-version").values_list("version", flat=True).first() or 0) + 1
     sequence = original.sequence if original else profile.next_invoice_sequence
     if original is None:
         profile.next_invoice_sequence += 1
@@ -67,7 +68,7 @@ def issue_invoice(*, user, period, reissue=False):
     summary = monthly_worktime(user, period.year, period.month)
     pdf = invoice_pdf(user=user, profile=profile, period=period, sequence=sequence, version=version, summary=summary)
     return Invoice.objects.create(
-        user=user, period=period, sequence=sequence, version=version,
+        user=user, invoice_period=invoice_period, sequence=sequence, version=version,
         subtotal=summary["subtotal"], tax=summary["tax"], total=summary["total"],
         calculation_snapshot=summary, pdf=pdf, reissue_of=original,
     )
@@ -75,7 +76,7 @@ def issue_invoice(*, user, period, reissue=False):
 
 def build_invoice_archive(*, period):
     latest_by_user = {}
-    rows = Invoice.objects.filter(period=period, status=Invoice.Status.ISSUED).order_by("user_id", "-version").values("id", "user_id", "version")
+    rows = Invoice.objects.filter(invoice_period__period=period, status=Invoice.Status.ISSUED).order_by("user_id", "-version").values("id", "user_id", "version")
     for row in rows.iterator(chunk_size=100):
         latest_by_user.setdefault(row["user_id"], row["id"])
     if not latest_by_user:
@@ -96,4 +97,4 @@ def build_invoice_archive(*, period):
 
 
 def latest_invoice_for_user(user, period):
-    return Invoice.objects.filter(user=user, period=period, status=Invoice.Status.ISSUED).order_by("-version").first()
+    return Invoice.objects.filter(user=user, invoice_period__period=period, status=Invoice.Status.ISSUED).order_by("-version").first()

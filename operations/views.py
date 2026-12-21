@@ -73,7 +73,7 @@ def dashboard(request):
         except (TypeError, ValueError):
             messages.error(request, "対象年月を確認してください")
     logs = AdminExecutionLog.objects.select_related("operator")[:30]
-    invoices = Invoice.objects.filter(period=period).select_related("user").defer("pdf", "calculation_snapshot")
+    invoices = Invoice.objects.filter(invoice_period__period=period).select_related("user", "invoice_period").defer("pdf", "calculation_snapshot")
     form = BillingPeriodForm(initial={"year": period.year, "month": period.month})
     reaction = BillNotice.objects.first()
     return render(request, "operations/dashboard.html", {

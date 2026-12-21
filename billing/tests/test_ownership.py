@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import AdminAllowlist, User
-from billing.models import Invoice, UserBillingProfile
+from billing.models import Invoice, InvoicePeriod, UserBillingProfile
 from operations.models import AdminExecutionLog
 
 
@@ -38,15 +38,16 @@ class BillingOwnershipTests(TestCase):
             account_number="99998888",
             account_holder="別の名義",
         )
+        self.invoice_period = InvoicePeriod.objects.create(period=date(2026, 1, 1))
         self.own_invoice = Invoice.objects.create(
             user=self.user,
-            period=date(2026, 1, 1),
+            invoice_period=self.invoice_period,
             sequence=1,
             pdf=b"own-test-pdf",
         )
         self.other_invoice = Invoice.objects.create(
             user=self.other_user,
-            period=date(2026, 1, 1),
+            invoice_period=self.invoice_period,
             sequence=1,
             pdf=b"other-test-pdf",
         )

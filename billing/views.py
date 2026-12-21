@@ -13,7 +13,7 @@ from .models import UserBillingProfile
 
 @attendance_required
 def invoice_list(request):
-    invoices = invoices_visible_to(request.user).defer("pdf").order_by("-period", "-version")
+    invoices = invoices_visible_to(request.user).defer("pdf").order_by("-invoice_period__period", "-version")
     return render(request, "billing/list.html", {"invoices": invoices})
 
 

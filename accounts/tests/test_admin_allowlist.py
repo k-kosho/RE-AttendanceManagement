@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from accounts.models import AdminAllowlist, User
 from accounts.tests.helpers import force_google_workspace_admin
-from billing.models import Invoice
+from billing.models import Invoice, InvoicePeriod
 from operations.models import AdminExecutionLog
 
 
@@ -66,9 +66,10 @@ class AdminAllowlistAuthorizationTests(TestCase):
         admin_user, allowlist = self.create_admin("admin@example.com")
         self.create_admin("backup-admin@example.com")
         ordinary_user = self.create_user("ordinary@example.com")
+        invoice_period = InvoicePeriod.objects.create(period=date(2026, 11, 1))
         invoice = Invoice.objects.create(
             user=ordinary_user,
-            period=date(2026, 11, 1),
+            invoice_period=invoice_period,
             sequence=1,
             pdf=b"synthetic-pdf",
         )

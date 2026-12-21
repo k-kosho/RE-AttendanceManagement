@@ -229,6 +229,9 @@ Reactからのデータ要求はDRF APIに集約する。Serializerで入力を�
 | InvoicePeriod | period、submission_deadline、created_by、updated_by、created_at、updated_at | 対象月ごとの提出締切を一元管理。管理者が設定/変更 |
 | Invoice | user、invoice_period、sequence、version、status、subtotal、tax、total、calculation_snapshot、pdf、issued_at、submitted_at、received_at、correction_requested_at、correction_requested_by、correction_reason、reissue_of | 同一ユーザー/期間/版を一意に管理。発行者はユーザー |
 | AdminExecutionLog | operator、action、period、status、message、started_at、finished_at | パスワード、トークン、銀行情報をログに書かない |
+| AdminBatchLock | name、locked_until、owner | 請求書一括処理の重複実行を防止 |
+| BillNotice | period、channel_id、message_ts、text、created_at | Slack投稿を追跡 |
+| LoginThrottle | email_digest、failures、blocked_until、updated_at | ログイン試行を制限。メールアドレスそのものは保存しない |
 
 既存のUser ID、PJ IDは移行元IDとして別カラムに保持する。画面の表示値や外部API参照を移行後の主キーに使わない。
 
@@ -393,6 +396,8 @@ erDiagram
 ```
 
 `UK`は一意制約を示す。ProjectAssignmentは`(project_id, user_id)`、WageUpgradeは`(user_id, project_id)`、Invoiceは`(user_id, invoice_period_id, version)`を一意にする。InvoicePeriodは対象月ごとに一つ作成し、提出締切を保持する。初回請求書はユーザー/期間ごとに1件、修正版は元請求書を`reissue_of`で参照し、旧版を不変で残す。請求書の状態は`issued`（発行済・未提出）、`submitted`（提出済）、`correction_requested`（修正依頼中）、`received`（管理者確認済）、`failed`（生成失敗）とする。修正理由と依頼者を保存し、修正版は新しい版として発行する。既存Invoiceの`period`値は、移行時に対応するInvoicePeriodへ関連付ける。AttendanceDraftはユーザーごとに1件とする。AdminExecutionLogの`operator_id`はシステム起動処理等を記録できるようNULLを許容する。
+
+過去の請求期間に締切情報が存在しない場合に日付を推測して作らないよう、`InvoicePeriod.submission_deadline`はNULLを許容する。新しい期間の締切運用では、発行・提出を受け付ける前に管理者が値を設定する。
 
 勤務時間の重複禁止は通常の一意制約では表せない。アプリケーションでユーザー単位のトランザクションロックを取って確認する。必要であれば、PostgreSQLのrange型とexclusion constraintでDB側にも重複制約を設けられるが、初期実装ではDjango ORMとの扱いや移行を単純にするため、アプリ側検査を採用し、並行送信はトランザクションで直列化する。
 
