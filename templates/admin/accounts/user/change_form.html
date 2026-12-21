@@ -1,0 +1,9 @@
+{% extends "admin/change_form.html" %}
+{% load i18n admin_urls %}
+
+{% block object-tools-items %}
+  {% if original and original.attendance_enabled and original.is_active and not original.deleted_at %}
+    <li><a href="{% url 'management_admin:accounts_user_reset_password' original.pk %}">本人確認後の一時パスワード初期化</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

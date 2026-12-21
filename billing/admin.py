@@ -7,14 +7,14 @@ from .models import BillNotice, Invoice, UserBillingProfile
 @admin.register(UserBillingProfile, site=management_site)
 class UserBillingProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "legal_name", "is_invoice_registered", "next_invoice_sequence")
-    search_fields = ("user__email", "user__full_name", "legal_name")
+    search_fields = ("user__email", "user__name", "legal_name")
 
 
 @admin.register(Invoice, site=management_site)
 class InvoiceAdmin(admin.ModelAdmin):
     list_display = ("user", "period", "sequence", "version", "status", "total", "issued_at")
     list_filter = ("period", "status")
-    search_fields = ("user__email", "user__full_name")
+    search_fields = ("user__email", "user__name")
     readonly_fields = ("id", "user", "period", "sequence", "version", "subtotal", "tax", "total", "calculation_snapshot", "pdf", "issued_at", "reissue_of")
     def get_queryset(self, request):
         return super().get_queryset(request).defer("pdf", "calculation_snapshot")

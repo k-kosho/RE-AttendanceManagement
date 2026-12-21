@@ -1,0 +1,6 @@
+{$CADDY_SITE} {
+	encode zstd gzip
+	# reverse_proxy sets X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host.
+	# Untrusted incoming X-Forwarded-* values are ignored unless trusted proxies are configured.
+	reverse_proxy web:8000
+}

@@ -8,11 +8,11 @@ from .models import Attendance, AttendanceDraft
 class AttendanceAdmin(admin.ModelAdmin):
     list_display = ("user", "project_name_snapshot", "start_at", "end_at", "submitted_at")
     list_filter = ("project", "start_at")
-    search_fields = ("user__email", "user__full_name", "project_name_snapshot", "content")
+    search_fields = ("user__email", "user__name", "project_name_snapshot", "work_content")
     readonly_fields = ("submission_key", "rate_snapshot", "submitted_at")
 
 
 @admin.register(AttendanceDraft, site=management_site)
 class AttendanceDraftAdmin(admin.ModelAdmin):
     list_display = ("user", "project", "updated_at")
-    search_fields = ("user__email", "user__full_name")
+    search_fields = ("user__email", "user__name")

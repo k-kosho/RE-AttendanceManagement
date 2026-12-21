@@ -6,14 +6,14 @@ from urllib.parse import urlencode
 from django.views.decorators.http import require_GET, require_http_methods
 
 from accounts.decorators import attendance_required
-from accounts.models import User
+from .access import get_accessible_invoice_or_404, invoices_visible_to
 from .forms import BillingProfileForm
-from .models import Invoice, UserBillingProfile
+from .models import UserBillingProfile
 
 
 @attendance_required
 def invoice_list(request):
-    invoices = Invoice.objects.filter(user=request.user).defer("pdf").order_by("-period", "-version")
+    invoices = invoices_visible_to(request.user).defer("pdf").order_by("-period", "-version")
     return render(request, "billing/list.html", {"invoices": invoices})
 
 
@@ -37,11 +37,11 @@ def download_invoice(request, invoice_id):
     if not request.user.is_authenticated:
         login_route = "admin_login" if request.GET.get("management") == "1" else "user_login"
         return redirect(f"{reverse(login_route)}?{urlencode({'next': request.get_full_path()})}")
-    invoice = Invoice.objects.filter(pk=invoice_id).select_related("user").first()
-    if invoice is None or (invoice.user_id != request.user.pk and not request.user.is_admin):
+    if request.user.password_reset_required:
         raise Http404
-    if request.user.password_reset_required or (invoice.user_id == request.user.pk and not request.user.can_use_attendance and not request.user.is_admin):
+    if not request.user.is_admin and not request.user.can_use_attendance:
         raise Http404
+    invoice = get_accessible_invoice_or_404(user=request.user, invoice_id=invoice_id)
     response = HttpResponse(bytes(invoice.pdf), content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="invoice-{invoice.period:%Y%m}-v{invoice.version}.pdf"'
     response["Cache-Control"] = "private, no-store"

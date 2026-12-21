@@ -1,15 +1,10 @@
-import sys
-from getpass import getpass
-
 from django.core.management.base import BaseCommand, CommandError
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
 
 from accounts.models import AdminAllowlist, User
 
 
 class Command(BaseCommand):
-    help = "Create or enable the first management account. Provide the password through a prompt."
+    help = "Create or enable the first Google Workspace management account."
 
     def add_arguments(self, parser):
         parser.add_argument("email")
@@ -19,17 +14,22 @@ class Command(BaseCommand):
         email = options["email"].strip().lower()
         user = User.objects.filter(email=email).first()
         if user is None:
-            if sys.stdin.isatty():
-                password = getpass("初期パスワード (12文字以上): ")
-            else:
-                password = sys.stdin.readline().rstrip("\r\n")
-            if len(password) < 12:
-                raise CommandError("パスワードは12文字以上にしてください")
-            candidate = User(email=email, full_name=options["name"])
-            try:
-                validate_password(password, candidate)
-            except ValidationError as exc:
-                raise CommandError("\n".join(exc.messages)) from exc
-            user = User.objects.create_user(email=email, password=password, full_name=options["name"], attendance_enabled=False)
-        allowlist, _ = AdminAllowlist.objects.update_or_create(user=user, defaults={"active": True, "memo": "初期セットアップ"})
-        self.stdout.write(self.style.SUCCESS(f"管理者を有効にしました: {allowlist.user.email}"))
+            user = User.objects.create_user(
+                email=email,
+                password=None,
+                name=options["name"],
+                attendance_enabled=False,
+            )
+        elif not user.is_active or user.deleted_at is not None:
+            raise CommandError("有効なアカウントのみ管理者へ登録できます")
+        elif not user.attendance_enabled:
+            # Workspace-only administrators do not get a local Django password.
+            user.set_unusable_password()
+            user.password_reset_required = False
+            user.save(update_fields=["password", "password_reset_required"])
+
+        AdminAllowlist.objects.update_or_create(
+            user=user,
+            defaults={"active": True, "memo": "初期セットアップ"},
+        )
+        self.stdout.write(self.style.SUCCESS("Google Workspace管理者を有効にしました"))

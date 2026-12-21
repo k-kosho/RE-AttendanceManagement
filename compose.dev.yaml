@@ -1,0 +1,47 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    volumes:
+      - ./accounts:/app/accounts:ro
+      - ./api:/app/api:ro
+      - ./attendance:/app/attendance:ro
+      - ./billing:/app/billing:ro
+      - ./config:/app/config:ro
+      - ./frontend:/app/frontend:ro
+      - ./integrations:/app/integrations:ro
+      - ./migration_utils:/app/migration_utils:ro
+      - ./operations:/app/operations:ro
+      - ./projects:/app/projects:ro
+      - ./static:/app/static:ro
+      - ./templates:/app/templates:ro
+      - ./manage.py:/app/manage.py:ro
+
+  frontend:
+    image: node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+    working_dir: /app/frontend
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
+    environment:
+      VITE_API_PROXY_TARGET: http://web:8000
+    volumes:
+      - ./frontend:/app/frontend:ro
+      - frontend_node_modules:/app/frontend/node_modules
+    expose:
+      - "5173"
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - edge
+
+  proxy:
+    volumes:
+      - ./deploy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+    depends_on:
+      frontend:
+        condition: service_started
+
+volumes:
+  frontend_node_modules:
