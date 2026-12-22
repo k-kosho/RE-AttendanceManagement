@@ -18,6 +18,7 @@ def attendance_required(view):
             messages.error(request, "勤怠機能を利用できるアカウントではありません")
             return redirect("user_login")
         return view(request, *args, **kwargs)
+
     return wrapped
 
 
@@ -34,4 +35,5 @@ def admin_required(view):
             messages.error(request, "管理者権限がありません")
             return redirect("admin_login")
         return view(request, *args, **kwargs)
+
     return wrapped

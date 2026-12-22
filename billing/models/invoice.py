@@ -28,7 +28,7 @@ class Invoice(models.Model):
     submitted_at = models.DateTimeField(null=True, blank=True)
     received_at = models.DateTimeField(null=True, blank=True)
     correction_requested_at = models.DateTimeField(null=True, blank=True)
-    correction_requested_by = models.ForeignKey(
+    correction_requested_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
@@ -41,7 +41,9 @@ class Invoice(models.Model):
     class Meta:
         ordering = ["-invoice_period__period", "user__name", "-version"]
         constraints = [
-            models.UniqueConstraint(fields=["user", "invoice_period", "version"], name="unique_invoice_user_period_version"),
+            models.UniqueConstraint(
+                fields=["user", "invoice_period", "version"], name="unique_invoice_user_period_version"
+            ),
             models.UniqueConstraint(
                 fields=["user", "invoice_period"],
                 condition=Q(reissue_of__isnull=True),

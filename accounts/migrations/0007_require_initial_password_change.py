@@ -9,15 +9,14 @@ def exempt_workspace_only_accounts(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0006_alter_user_options_rename_full_name_user_name'),
+        ("accounts", "0006_alter_user_options_rename_full_name_user_name"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='must_change_password',
+            model_name="user",
+            name="must_change_password",
             field=models.BooleanField(default=True),
         ),
         migrations.RunPython(exempt_workspace_only_accounts, migrations.RunPython.noop),

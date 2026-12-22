@@ -50,6 +50,8 @@ deploy/Caddyfile VM運用時のTLS終端・Webへのルーティング
 Dockerfile       Viteビルド + Gunicorn/Django/WeasyPrintの本番イメージ
 Dockerfile.dev   runserverと自動リロードを使うDjango開発イメージ
 compose.dev.yaml Django/Viteの開発サービス、ソースマウントとCaddyルーティング
+pyproject.toml   Python依存関係、ruff、tyの設定
+uv.lock          Python依存関係のロックファイル
 ```
 
 ## ローカル起動と画面確認
@@ -228,13 +230,12 @@ docker compose logs -f --tail=100 proxy web frontend db
 
 Snap版Dockerの公開ポートがWindowsブラウザーから届かないWSL環境では、WSL上でDjangoを直接起動します。この方法はローカルSQLiteを使うため、Compose PostgreSQLのデータとは別のテスト用DBになります。Composeのコンテナを止める必要はなく、Windowsのファイアウォール設定も不要です。
 
-`.venv`がない場合だけ、Ubuntu側にPython仮想環境とWeasyPrint用ライブラリを入れます。
+`.venv`がない場合だけ、Ubuntu側にWeasyPrint用ライブラリと[uv](https://docs.astral.sh/uv/getting-started/installation/)を入れ、依存関係を同期します。uvはプロジェクト用のPython 3.12を自動で用意するため、ホストのPythonバージョンには依存しません。
 
 ```sh
 sudo apt-get update
-sudo apt-get install python3-venv build-essential libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 libharfbuzz0b libharfbuzz-subset0 libgdk-pixbuf-2.0-0 fontconfig libffi-dev shared-mime-info fonts-noto-cjk
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+sudo apt-get install build-essential libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 libharfbuzz0b libharfbuzz-subset0 libgdk-pixbuf-2.0-0 fontconfig libffi-dev shared-mime-info fonts-noto-cjk
+uv sync --frozen
 ```
 
 次のコマンドでSQLiteのマイグレーションと管理者作成を行い、既定のポート8001でWebを起動します。
@@ -296,11 +297,33 @@ docker compose down -v
 
 ## テスト
 
-認証（メール正規化、PBKDF2ハッシュ、権限拒否、DBセッション、ログアウト、試行制限）と勤怠の認可・一時保存・重複判定・集計はDjango TestCaseで管理します。
+認証（メール正規化、PBKDF2ハッシュ、権限拒否、DBセッション、ログアウト、試行制限）と勤怠の認可・一時保存・重複判定・集計はDjango TestCaseで管理します。Pythonの依存関係とツールは`pyproject.toml`と`uv.lock`で固定し、lint/formatにruff、型検査にtyを使います。
 
 ```sh
-docker compose exec web python manage.py test accounts.tests
-docker compose exec web python manage.py test
+uv sync --frozen
+uv run --frozen ruff check .
+uv run --frozen ruff format --check .
+uv run --frozen ty check
+uv run --frozen python manage.py check
+uv run --frozen python manage.py makemigrations --check --dry-run
+uv run --frozen python manage.py collectstatic --noinput
+uv run --frozen python manage.py test accounts.tests
+uv run --frozen python manage.py test
+```
+
+`scripts/check.sh` は上記のPython側チェックをまとめて実行します。Docker Compose内で実行する場合は次のようにします。
+
+```sh
+docker compose exec web uv run --frozen python manage.py test
+```
+
+フロントエンドの確認は`frontend/`で行います。
+
+```sh
+cd frontend
+npm ci
+npm run typecheck
+npm run build
 ```
 
 ## Renderクラウド構成とComposeによる検証・VM運用
@@ -363,7 +386,7 @@ PostgreSQLは内部専用ネットワーク上にあり、外部ポートを公�
 
 ## WeasyPrintと日本語PDFの確認
 
-WebイメージはPythonのタグとmanifest digest、Debian Snapshotの日付、Python依存パッケージの完全固定バージョンを使ってビルドします。Pango、Cairo、GDK-PixBuf、HarfBuzz、fontconfigと`fonts-noto-cjk`を同梱し、ビルド時に`fc-cache`を更新します。PDF生成を再現するための依存は[Dockerfile](Dockerfile)と[requirements.txt](requirements.txt)に記録しています。
+WebイメージはPythonのタグとmanifest digest、Debian Snapshotの日付、uvイメージのdigest、`uv.lock`で固定したPython依存パッケージを使ってビルドします。Pango、Cairo、GDK-PixBuf、HarfBuzz、fontconfigと`fonts-noto-cjk`を同梱し、ビルド時に`fc-cache`を更新します。PDF生成を再現するための依存は[Dockerfile](Dockerfile)と[pyproject.toml](pyproject.toml)・[uv.lock](uv.lock)に記録しています。
 
 イメージをビルドし、WeasyPrintとPangoの依存情報、日本語フォントの認識を確認します。
 

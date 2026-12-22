@@ -12,11 +12,15 @@ from projects.models import Project
 class AttendanceOwnershipTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
-            email="owner@example.com", password="test-only-password-123", name="本人",
+            email="owner@example.com",
+            password="test-only-password-123",
+            name="本人",
             must_change_password=False,
         )
         self.other_user = User.objects.create_user(
-            email="other@example.com", password="test-only-password-123", name="別の人",
+            email="other@example.com",
+            password="test-only-password-123",
+            name="別の人",
             must_change_password=False,
         )
         self.project = Project.objects.create(name="テストPJ", hourly_wage=1000)
@@ -37,9 +41,7 @@ class AttendanceOwnershipTests(TestCase):
             start_at=now - timedelta(hours=4),
             end_at=now - timedelta(hours=3),
         )
-        self.other_draft = AttendanceDraft.objects.create(
-            user=self.other_user, work_content="他人の下書き"
-        )
+        self.other_draft = AttendanceDraft.objects.create(user=self.other_user, work_content="他人の下書き")
         self.client.force_login(self.user)
 
     def test_history_is_scoped_to_authenticated_user(self):

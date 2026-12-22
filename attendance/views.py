@@ -1,4 +1,3 @@
-from datetime import date
 from uuid import uuid4
 
 from django.contrib import messages
@@ -8,7 +7,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from accounts.decorators import attendance_required
-from projects.models import Project
+
 from .forms import AttendanceForm, DraftForm
 from .models import Attendance, AttendanceDraft
 from .services import AttendanceConflict, monthly_worktime, submit_attendance
@@ -37,7 +36,14 @@ def attendance_form(request):
             if form.is_valid():
                 data = form.cleaned_data
                 try:
-                    submit_attendance(user=request.user, project=data["project"], content=data["content"], start_at=data["start_at"], end_at=data["end_at"], submission_key=data["submission_key"])
+                    submit_attendance(
+                        user=request.user,
+                        project=data["project"],
+                        content=data["content"],
+                        start_at=data["start_at"],
+                        end_at=data["end_at"],
+                        submission_key=data["submission_key"],
+                    )
                     AttendanceDraft.objects.filter(user=request.user).delete()
                     messages.success(request, "勤怠を登録しました")
                     return redirect("attendance_history")
@@ -73,4 +79,8 @@ def monthly_summary(request):
     except (TypeError, ValueError):
         messages.error(request, "対象年月を確認してください。未来月は表示できません")
         return redirect("monthly_summary") if request.GET else redirect("attendance_form")
-    return render(request, "attendance/summary.html", {"summary": monthly_worktime(request.user, year, month), "year": year, "month": month})
+    return render(
+        request,
+        "attendance/summary.html",
+        {"summary": monthly_worktime(request.user, year, month), "year": year, "month": month},
+    )

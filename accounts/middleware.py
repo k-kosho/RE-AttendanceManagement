@@ -24,11 +24,7 @@ class MustChangePasswordMiddleware(MiddlewareMixin):
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         user = request.user
-        if (
-            not user.is_authenticated
-            or not user.must_change_password
-            or not user.attendance_enabled
-        ):
+        if not user.is_authenticated or not user.must_change_password or not user.attendance_enabled:
             return None
         # A dual-role user may use the Google Workspace session for management
         # while completing the initial local-password change before attendance use.

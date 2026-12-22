@@ -1,3 +1,5 @@
+from typing import cast
+
 from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordForm
@@ -12,7 +14,9 @@ class EmailAuthenticationForm(AuthenticationForm):
         "inactive": "メールアドレスまたはパスワードを確認してください",
     }
     username = forms.EmailField(label="メールアドレス", widget=forms.EmailInput(attrs={"autocomplete": "username"}))
-    password = forms.CharField(label="パスワード", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
+    password = forms.CharField(
+        label="パスワード", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "current-password"})
+    )
 
     def clean_username(self):
         return self.cleaned_data["username"].strip().lower()
@@ -56,7 +60,7 @@ class BillingProfileForm(forms.Form):
     invoice_registration_number = forms.CharField(label="登録番号", max_length=20, required=False)
 
     def clean(self):
-        cleaned = super().clean()
+        cleaned = super().clean() or {}
         if cleaned.get("is_invoice_registered"):
             number = cleaned.get("invoice_registration_number", "").replace(" ", "")
             if len(number) != 14 or not number.startswith("T") or not number[1:].isdigit():
@@ -66,7 +70,7 @@ class BillingProfileForm(forms.Form):
 
 class InitialPasswordChangeForm(PasswordChangeForm):
     def save(self, commit=True):
-        user = super().save(commit=False)
+        user = cast(User, super().save(commit=False))
         user.must_change_password = False
         if commit:
             user.save()
@@ -102,12 +106,8 @@ class AdminTemporaryPasswordResetForm(forms.Form):
         ("approved_secondary", "会社承認済みの別経路で確認"),
     )
 
-    verification_method = forms.ChoiceField(
-        label="本人確認方法", choices=VERIFICATION_METHODS
-    )
-    identity_verified = forms.BooleanField(
-        label="社内手順に沿って本人確認を完了しました"
-    )
+    verification_method = forms.ChoiceField(label="本人確認方法", choices=VERIFICATION_METHODS)
+    identity_verified = forms.BooleanField(label="社内手順に沿って本人確認を完了しました")
     password1 = forms.CharField(
         label="一時パスワード",
         strip=False,

@@ -25,12 +25,8 @@ class AttendanceUtilityTests(TestCase):
             name="テスト利用者",
             must_change_password=False,
         )
-        self.project1 = Project.objects.create(
-            name="PJ1", hourly_wage=1000, available_to_all=True
-        )
-        self.project2 = Project.objects.create(
-            name="PJ2", hourly_wage=2000, available_to_all=True
-        )
+        self.project1 = Project.objects.create(name="PJ1", hourly_wage=1000, available_to_all=True)
+        self.project2 = Project.objects.create(name="PJ2", hourly_wage=2000, available_to_all=True)
 
     def test_form_requires_inputs_and_rejects_invalid_or_24_hour_ranges(self):
         form = AttendanceForm(data={}, user=self.user)
@@ -183,4 +179,3 @@ class AttendanceUtilityTests(TestCase):
         )
         self.assertEqual(summary["total"], 9790)
         self.assertEqual(summary["tax"], 890)
-

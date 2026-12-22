@@ -1,4 +1,5 @@
 """Django settings; production secrets are supplied through environment variables."""
+
 import os
 import re
 from pathlib import Path
@@ -34,10 +35,19 @@ if not DEBUG and not ALLOWED_HOSTS:
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 
 INSTALLED_APPS = [
-    "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
-    "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
-    "rest_framework", "api",
-    "accounts", "projects", "attendance", "billing", "operations",
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "api",
+    "accounts",
+    "projects",
+    "attendance",
+    "billing",
+    "operations",
 ]
 
 MIDDLEWARE = [
@@ -54,15 +64,20 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
-TEMPLATES = [{
-    "BACKEND": "django.template.backends.django.DjangoTemplates",
-    "DIRS": [BASE_DIR / "templates"],
-    "APP_DIRS": True,
-    "OPTIONS": {"context_processors": [
-        "django.template.context_processors.request", "django.contrib.auth.context_processors.auth",
-        "django.contrib.messages.context_processors.messages",
-    ]},
-}]
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
+    }
+]
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
@@ -80,13 +95,18 @@ if DATABASE_URL:
         raise ImproperlyConfigured("DATABASE_URL is malformed") from exc
     if not all((db_name, db_user, db_password, db_host)):
         raise ImproperlyConfigured("DATABASE_URL must include database, username, password, and host")
-    DATABASES = {"default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": db_name, "USER": db_user, "PASSWORD": db_password,
-        "HOST": db_host, "PORT": db_port,
-        "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require" if os.getenv("RENDER") else "prefer")},
-        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
-    }}
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": db_name,
+            "USER": db_user,
+            "PASSWORD": db_password,
+            "HOST": db_host,
+            "PORT": db_port,
+            "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require" if os.getenv("RENDER") else "prefer")},
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        }
+    }
 else:
     if not DEBUG:
         raise ImproperlyConfigured("DATABASE_URL must be set to a PostgreSQL URL in production")
@@ -198,9 +218,7 @@ GOOGLE_WORKSPACE_CLIENT_ID = os.getenv("GOOGLE_WORKSPACE_CLIENT_ID", "").strip()
 GOOGLE_WORKSPACE_CLIENT_SECRET = os.getenv("GOOGLE_WORKSPACE_CLIENT_SECRET", "").strip()
 GOOGLE_WORKSPACE_REDIRECT_URI = os.getenv("GOOGLE_WORKSPACE_REDIRECT_URI", "").strip()
 GOOGLE_WORKSPACE_HOSTED_DOMAINS = tuple(
-    domain.strip().lower()
-    for domain in os.getenv("GOOGLE_WORKSPACE_HOSTED_DOMAINS", "").split(",")
-    if domain.strip()
+    domain.strip().lower() for domain in os.getenv("GOOGLE_WORKSPACE_HOSTED_DOMAINS", "").split(",") if domain.strip()
 )
 if not DEBUG and not GOOGLE_WORKSPACE_LOGIN_ENABLED:
     raise ImproperlyConfigured("GOOGLE_WORKSPACE_LOGIN_ENABLED must be true in production")
@@ -213,12 +231,8 @@ if GOOGLE_WORKSPACE_LOGIN_ENABLED:
     }
     missing_google_settings = [name for name, value in required_google_settings.items() if not value]
     if missing_google_settings:
-        raise ImproperlyConfigured(
-            "Google Workspace login requires: " + ", ".join(missing_google_settings)
-        )
-    domain_pattern = re.compile(
-        r"(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z"
-    )
+        raise ImproperlyConfigured("Google Workspace login requires: " + ", ".join(missing_google_settings))
+    domain_pattern = re.compile(r"(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
     if any(not domain_pattern.fullmatch(domain) for domain in GOOGLE_WORKSPACE_HOSTED_DOMAINS):
         raise ImproperlyConfigured("GOOGLE_WORKSPACE_HOSTED_DOMAINS contains an invalid domain")
     google_redirect = urlsplit(GOOGLE_WORKSPACE_REDIRECT_URI)

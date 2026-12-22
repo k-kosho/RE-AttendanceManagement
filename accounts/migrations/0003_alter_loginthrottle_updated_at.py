@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0002_loginthrottle_user_unique_legacy_user_id'),
+        ("accounts", "0002_loginthrottle_user_unique_legacy_user_id"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='loginthrottle',
-            name='updated_at',
+            model_name="loginthrottle",
+            name="updated_at",
             field=models.DateTimeField(auto_now=True, db_index=True),
         ),
     ]

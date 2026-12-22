@@ -11,7 +11,9 @@ class Project(models.Model):
     active = models.BooleanField(default=True)
     available_to_all = models.BooleanField(default=False)
     legacy_id = models.CharField(max_length=120, blank=True, db_index=True)
-    users = models.ManyToManyField(settings.AUTH_USER_MODEL, through="ProjectAssignment", related_name="projects", blank=True)
+    users = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, through="ProjectAssignment", related_name="projects", blank=True
+    )
 
     class Meta:
         ordering = ["name"]
@@ -19,7 +21,9 @@ class Project(models.Model):
         verbose_name_plural = "PJ"
         constraints = [
             models.CheckConstraint(condition=models.Q(hourly_wage__gte=0), name="project_hourly_wage_nonnegative"),
-            models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_project_id"),
+            models.UniqueConstraint(
+                fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_project_id"
+            ),
         ]
 
     def __str__(self):
@@ -70,12 +74,16 @@ class RoleAllowance(models.Model):
         ordering = ["user__name", "name"]
         verbose_name = "役職手当"
         verbose_name_plural = "役職手当"
-        constraints = [models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_allowance_id")]
-        constraints += [models.CheckConstraint(condition=models.Q(hourly_price__gte=0), name="role_allowance_price_nonnegative")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_allowance_id"
+            ),
+            models.CheckConstraint(condition=models.Q(hourly_price__gte=0), name="role_allowance_price_nonnegative"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} / {self.name}"
 
     @property
     def active(self):
         return self.deleted_at is None
-
-    def __str__(self):
-        return f"{self.user} / {self.name}"
