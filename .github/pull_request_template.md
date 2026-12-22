@@ -41,8 +41,9 @@
 - [ ] 変更に対応するテストを追加・更新した
 - [ ] モデル変更時はマイグレーションを生成し、`makemigrations --check --dry-run` が通る
 - [ ] 秘密情報・実データ・本物の銀行情報を含まない
-- [ ] `.env` や生成物（`.venv/`, `node_modules/`, `frontend/dist/`, `staticfiles/`）を含まない
+- [ ] `.env` や生成物（`.venv/`, `node_modules/`, `frontend/dist/`, `staticfiles/`, `.ruff_cache/`, `.ty_cache/`, `*.sqlite3`）を含まない
 - [ ] 関連するドキュメント・`.env.example` を更新した
+- [ ] 認可・所有者チェックはサーバー側で実施し、既存の Django Templates 画面・URL を壊していない（該当する場合）
 - [ ] スコープ外の変更を含まない
 
 ## レビュー観点

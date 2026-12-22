@@ -11,10 +11,10 @@
 
 ## 環境の前提
 
-- **正となる実行環境は Docker と CI**。Python 3.12.16、Node.js 24、uv 0.9.22 を固定しており、ホストの Python/Node バージョンには依存しない。
+- **正となる実行環境は Docker と CI**。Python 3.12 系（Docker は 3.12.16）、Node.js 24 系（Docker は 24.24.0）、uv 0.9.22 を固定しており、ホストの Python/Node バージョンには依存しない。
 - Python の依存関係とツールは `pyproject.toml` と `uv.lock` で管理する。`requirements.txt` は使わない。
 - コマンドは `uv run --frozen ...` または Docker Compose 経由で実行する。
-- 依存追加は `uv add <package>` / `uv add --dev <package>` のあと `uv lock` し、`pyproject.toml`・`uv.lock` をコミットする。`Dockerfile` / `Dockerfile.dev` / CI の整合も確認する。
+- 依存追加は `uv add <package>` / `uv add --dev <package>` で `pyproject.toml` と `uv.lock` を更新してコミットする（`pyproject.toml` を直接編集した場合は `uv lock` を実行する）。`Dockerfile` / `Dockerfile.dev` / CI の整合も確認する。
 
 ## よく使うコマンド
 
@@ -39,6 +39,8 @@ uv run --frozen python manage.py test
 
 - テストは `accounts/tests`、`attendance/tests`、`billing/tests`、`api/tests.py` にある。
 - `manage.py test` は `DEBUG=False` で動くため、テンプレートの静的ファイル参照には `collectstatic` のマニフェストが必要。`scripts/check.sh` に含まれている。
+- `manage.py` を個別に実行する場合は環境変数が必要（例: `DJANGO_SECRET_KEY=local-check-only-secret-key DATABASE_URL="" uv run --frozen python manage.py test`）。特定のテストだけ実行する場合は `scripts/check.sh accounts.tests` のように引数を渡すと確実。
+- ホストに WeasyPrint のシステムライブラリがない場合は Docker Compose のコンテナ内で実行する。コンテナ内で実行する場合は `docker compose up -d` で起動済みであること。`Dockerfile` / `Dockerfile.dev` を変更した場合は `docker compose build web` が必要。
 
 ### フロントエンド
 
@@ -50,6 +52,8 @@ npm run build
 ```
 
 ### ローカル起動
+
+開発者個人の初回セットアップ手順。**エージェントは `.env` を閲覧・編集・コミットしない。**
 
 ```sh
 cp .env.example .env
@@ -65,6 +69,7 @@ docker compose up --build -d
 - 変更に対応するテストを追加または更新する。バグ修正は再現テストを先に用意する。
 - モデルを変更したら `uv run --frozen python manage.py makemigrations` を実行し、生成されたマイグレーションをコミットする。`makemigrations --check --dry-run` が通ること。**既存のマイグレーションファイルは編集しない。**
 - 秘密情報・実データ・本物の銀行情報をコミットしない。`.env` は編集もコミットもしない。環境変数を追加する場合は `.env.example` を更新する。
+- 秘密情報・ログの扱いは [docs/secret-management.md](docs/secret-management.md) に従う。
 - 認可・所有者チェック・管理者許可リストの照合は必ずサーバー側（Django / DRF）で行う。React 側の表示制御をセキュリティ境界にしない。
 - React SPA への移行中は、既存の Django Templates の画面と URL を移行完了まで維持する。
 - 無関係なリファクタリングや依存更新を混ぜない。変更はチケットのスコープに絞る。
@@ -80,10 +85,10 @@ docker compose up --build -d
 
 ## Codex 向け運用
 
-- ブランチは `staging` から作成する。命名は `feat/P-xx-short-desc`、`fix/P-xx-short-desc`、`chore/short-desc` を基本とする。
+- ブランチは `staging` から作成する。命名は `feat/P-xx-short-desc`、`fix/N-xx-short-desc`、`fix/P-xx-short-desc`、`chore/short-desc` を基本とする。
 - PR のベースは `staging`。マージは squash で行う。
 - コミットは小さく、意図が分かる単位にする。整形のみの変更は機能変更と分ける。
-- 作業終了前に `git status` と `git diff` を確認し、`.venv/`、`node_modules/`、`frontend/dist/`、`staticfiles/`、`.env`、`.ruff_cache/` などの生成物を含めない。
+- 作業終了前に `git status` と `git diff` を確認し、`.venv/`、`node_modules/`、`frontend/dist/`、`staticfiles/`、`.env`、`.ruff_cache/`、`.ty_cache/`、`*.sqlite3` などの生成物を含めない。
 - 触ってはいけないもの: `.env`、秘密情報、実データ、既存マイグレーション、`frontend/dist/`、`staticfiles/`。
 - スコープ外の不具合を見つけたら、勝手に直さず PR の説明または Issue に記録する。
 

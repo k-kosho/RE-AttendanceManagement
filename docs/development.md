@@ -4,7 +4,7 @@
 
 ## 開発環境
 
-- 実行環境の基準は Docker と CI です。Python 3.12.16、Node.js 24、uv 0.9.22 を固定しており、ホストの Python/Node バージョンには依存しません。
+- 実行環境の基準は Docker と CI です。Python 3.12 系（Docker は 3.12.16）、Node.js 24 系（Docker は 24.24.0）、uv 0.9.22 を固定しており、ホストの Python/Node バージョンには依存しません。
 - Python の依存関係とツール（ruff / ty / django-stubs など）は `pyproject.toml` と `uv.lock` で管理します。`requirements.txt` は使いません。
 - 初回セットアップは [README.md](../README.md) の「ローカル起動と画面確認」に従います。`.env` は各自が作成し、Git には追加しません。
 
@@ -17,7 +17,7 @@
    git pull --ff-only origin staging
    ```
 
-2. 作業ブランチを作る。命名は `feat/P-xx-short-desc`、`fix/P-xx-short-desc`、`chore/short-desc` を基本とします。
+2. 作業ブランチを作る。命名は `feat/P-xx-short-desc`、`fix/N-xx-short-desc`、`fix/P-xx-short-desc`、`chore/short-desc` を基本とします。
 
    ```sh
    git switch -c feat/P-12-attendance-form
@@ -41,11 +41,13 @@
    docker compose exec web bash scripts/check.sh
    ```
 
+   `scripts/check.sh` は CI と同じ条件にするため `DATABASE_URL` を空にして SQLite でテストします。コンテナ内で実行する場合は `docker compose up -d` で起動済みであることが前提です。`Dockerfile` / `Dockerfile.dev` を変更した場合は先に `docker compose build web` を実行してください（`scripts/`・`pyproject.toml`・`uv.lock`・`.python-version` はマウントされるため、再ビルドなしで反映されます）。
+
    フロントエンドを変更した場合は `frontend/` で `npm ci`、`npm run typecheck`、`npm run build` を実行します。
 
 5. コミットしてプッシュし、`staging` への Pull Request を作成する。PR の本文には `.github/pull_request_template.md` の項目を埋めます。
 6. CI の 4 チェック（`python-lint` / `python-typecheck` / `python-test` / `frontend`）が green であることを確認し、レビューを受ける。
-7. 承認後に squash merge する。マージ後は作業ブランチを削除する。
+7. レビュースレッドをすべて解決したうえで squash merge する。リモートブランチは自動削除されるため、必要に応じてローカルの作業ブランチを削除する。
 
 ## チェックの内容
 
@@ -64,7 +66,7 @@
 
 - 実行依存: `uv add <package>`
 - 開発依存: `uv add --dev <package>`
-- ロックファイルは `uv lock` で更新し、`pyproject.toml` と `uv.lock` を一緒にコミットする。
+- `uv add` で `pyproject.toml` と `uv.lock` が更新されるため、両方を一緒にコミットする。`pyproject.toml` を直接編集した場合は `uv lock` を実行する。
 - `Dockerfile` と `Dockerfile.dev` は `uv sync --frozen` で導入しているため、ロックファイルと不整合があるとビルドが失敗する。PR 前に `docker compose build web` で確認すると確実。
 - フロントエンドは `frontend/package-lock.json` をコミットし、`npm ci` で再現する。
 
@@ -83,8 +85,9 @@
 - デフォルトブランチは `staging`。PR のベースは `staging` とする。
 - `staging` は保護し、直接プッシュせず Pull Request 経由で変更する。
 - 必須ステータスチェックは `python-lint`、`python-typecheck`、`python-test`、`frontend` の 4 つ。
-- PR の承認は必須ではない。レビューコメントには対応してからマージする。
+- PR の承認は必須ではないが、すべてのレビュースレッドの解決（Resolve conversation）が必須。
 - マージは squash のみ。マージ後に head ブランチを自動削除する。
+- `staging` への force push とブランチ削除は禁止。
 
 ## トラブルシューティング
 
@@ -103,3 +106,7 @@
 ### `uv sync --frozen` が失敗する
 
 `pyproject.toml` と `uv.lock` が一致していません。`uv lock` を実行してロックファイルを更新し、両方をコミットしてください。
+
+### 個別の `manage.py` コマンドが `SECRET_KEY` エラーになる
+
+`manage.py` は `.env` を読み込みません。個別に実行する場合は `DJANGO_SECRET_KEY=local-check-only-secret-key DATABASE_URL=""` を指定するか、`scripts/check.sh accounts.tests` のように引数を渡して実行してください。
