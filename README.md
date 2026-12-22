@@ -54,6 +54,8 @@ pyproject.toml   Python依存関係、ruff、tyの設定
 uv.lock          Python依存関係のロックファイル
 ```
 
+開発ルールとハーネス（PR テンプレート・CI・ブランチ運用）は [AGENTS.md](AGENTS.md) と [docs/development.md](docs/development.md) を参照してください。
+
 ## ローカル起動と画面確認
 
 Docker Composeを使う手順です。各段階で、実行するコマンドと、それによって導入・設定されるものを対応させています。初回ビルドではDocker HubとPyPIへのネットワーク接続が必要です。
