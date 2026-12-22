@@ -15,8 +15,12 @@ services:
       - ./migration_utils:/app/migration_utils:ro
       - ./operations:/app/operations:ro
       - ./projects:/app/projects:ro
+      - ./scripts:/app/scripts:ro
       - ./static:/app/static:ro
       - ./templates:/app/templates:ro
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./uv.lock:/app/uv.lock:ro
+      - ./.python-version:/app/.python-version:ro
       - ./manage.py:/app/manage.py:ro
 
   frontend:

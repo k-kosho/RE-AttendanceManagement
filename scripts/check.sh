@@ -6,7 +6,8 @@ cd "$PROJECT_ROOT"
 
 export DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-config.settings.local}"
 export DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-local-check-only-secret-key}"
-export DATABASE_URL="${DATABASE_URL:-}"
+# CI と同じく SQLite で検証する（Compose の PostgreSQL 設定を引き継がない）。
+export DATABASE_URL=""
 
 uv sync --frozen
 uv run --frozen ruff check .
