@@ -62,6 +62,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run --frozen python manage.py check
       - run: uv run --frozen python manage.py makemigrations --check --dry-run
+      - run: uv run --frozen python manage.py collectstatic --noinput
       - run: uv run --frozen python manage.py test
 
   frontend:

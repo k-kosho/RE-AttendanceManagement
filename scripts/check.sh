@@ -14,4 +14,5 @@ uv run --frozen ruff format --check .
 uv run --frozen ty check
 uv run --frozen python manage.py check
 uv run --frozen python manage.py makemigrations --check --dry-run
+uv run --frozen python manage.py collectstatic --noinput
 uv run --frozen python manage.py test "$@"
