@@ -21,7 +21,7 @@
    docker compose exec -it web python manage.py set_initial_password
    ```
 
-   コマンドが対象メールアドレスと一時パスワードを対話入力します。パスワード入力は画面に表示されず、DBにはDjangoのハッシュだけを保存します。非対話入力やコマンド引数でのパスワード渡しは受け付けません。ローカルSQLiteでの確認では`.venv/bin/python manage.py set_initial_password`を使います。
+   コマンドが対象メールアドレスと一時パスワードを対話入力します。パスワード入力は画面に表示されず、DBにはDjangoのハッシュだけを保存します。非対話入力やコマンド引数でのパスワード渡しは受け付けません。ローカルSQLiteでの確認では`uv run python manage.py set_initial_password`を使います。
 3. 管理者専用アカウントにはDjangoの初期パスワードを設定・配布しません。Google Workspace側のアカウントとMFAを別途準備してください。
 4. 利用者ログインURLを本人に送り、一時パスワードはログインURLとは別の、会社が承認した安全な個別経路で伝えます。同じSlack DMやメールにURLとパスワードをまとめないでください。
 5. 管理画面のユーザー一覧で「初回パスワード変更」フィルターを有効にし、`must_change_password=True`のアカウントを確認します。定めた期限まで個別に案内し、フラグが解除されたことを確認します。

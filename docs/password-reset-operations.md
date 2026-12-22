@@ -59,6 +59,6 @@ PASSWORD_RESET_TIMEOUT_SECONDS は正の秒数で設定します。初期値は2
 - 送信失敗時のDjangoログは設定済みの安全フィルターで例外詳細を抑制します。SMTPの接続確認では実ユーザー向けリセットを発行せず、テスト環境のローカルメールバックエンドを使います。
 - メール送信のテストコマンド:
 
-      DJANGO_SECRET_KEY=local-test-only DJANGO_DEBUG=true DATABASE_URL= .venv/bin/python manage.py test accounts.tests.test_password_reset
+      DJANGO_SECRET_KEY=local-test-only DJANGO_DEBUG=true DATABASE_URL= uv run python manage.py test accounts.tests.test_password_reset
 
 テストではメール送信、既知/未知アドレスの同一応答、正常な変更、期限切れ・不正・使用済みトークン、弱いパスワード、メール無効時の無送信、管理者による本人確認付き初期化と監査記録を確認します。
