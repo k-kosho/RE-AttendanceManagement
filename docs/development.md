@@ -83,7 +83,7 @@
 - デフォルトブランチは `staging`。PR のベースは `staging` とする。
 - `staging` は保護し、直接プッシュせず Pull Request 経由で変更する。
 - 必須ステータスチェックは `python-lint`、`python-typecheck`、`python-test`、`frontend` の 4 つ。
-- PR には 1 名以上の承認と、レビューコメントの解決が必要。
+- PR の承認は必須ではない。レビューコメントには対応してからマージする。
 - マージは squash のみ。マージ後に head ブランチを自動削除する。
 
 ## トラブルシューティング
