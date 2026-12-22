@@ -18,8 +18,7 @@ class AttendanceForm(forms.Form):
 
     def __init__(self, *args, user, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
-        allowed = Project.objects.filter(active=True)
-        self.fields["project"].queryset = allowed.filter(available_to_all=True) | allowed.filter(users=user)
+        self.fields["project"].queryset = Project.objects.filter(active=True, users=user)
         if instance:
             self.initial.setdefault("project", instance.project_id)
             self.initial.setdefault("content", instance.work_content)
@@ -50,5 +49,4 @@ class DraftForm(forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        allowed = Project.objects.filter(active=True)
-        self.fields["project"].queryset = (allowed.filter(available_to_all=True) | allowed.filter(users=user)).distinct()
+        self.fields["project"].queryset = Project.objects.filter(active=True, users=user)
