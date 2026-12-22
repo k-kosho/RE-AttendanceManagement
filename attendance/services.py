@@ -16,7 +16,7 @@ class AttendanceConflict(Exception):
 
 
 def user_can_access_project(user, project):
-    return project.active and (project.available_to_all or ProjectAssignment.objects.filter(user=user, project=project).exists())
+    return project.active and ProjectAssignment.objects.filter(user=user, project=project).exists()
 
 
 @transaction.atomic

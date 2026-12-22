@@ -59,7 +59,7 @@ class AttendanceActionTests(TestCase):
 
     def test_unassigned_project_is_rejected_server_side(self):
         other_project = Project.objects.create(
-            name="PJ2", hourly_wage=2000, active=True, available_to_all=False
+            name="PJ2", hourly_wage=2000, active=True, available_to_all=True
         )
         self.client.force_login(self.user)
 

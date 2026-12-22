@@ -9,7 +9,7 @@ from accounts.models import User
 from attendance.forms import AttendanceForm
 from attendance.models import Attendance
 from attendance.services import AttendanceConflict, monthly_worktime, submit_attendance
-from projects.models import Project, RoleAllowance, WageUpgrade
+from projects.models import Project, ProjectAssignment, RoleAllowance, WageUpgrade
 
 
 def local_datetime(year, month, day, hour, minute=0):
@@ -31,6 +31,37 @@ class AttendanceUtilityTests(TestCase):
         self.project2 = Project.objects.create(
             name="PJ2", hourly_wage=2000, available_to_all=True
         )
+        ProjectAssignment.objects.create(user=self.user, project=self.project1)
+        ProjectAssignment.objects.create(user=self.user, project=self.project2)
+
+    def test_submission_rejects_unassigned_public_or_inactive_projects(self):
+        unassigned_public_project = Project.objects.create(
+            name="Unassigned public PJ",
+            hourly_wage=1000,
+            active=True,
+            available_to_all=True,
+        )
+        inactive_assigned_project = Project.objects.create(
+            name="Inactive assigned PJ",
+            hourly_wage=1000,
+            active=False,
+            available_to_all=False,
+        )
+        ProjectAssignment.objects.create(user=self.user, project=inactive_assigned_project)
+        start = local_datetime(2026, 7, 30, 10)
+        end = local_datetime(2026, 7, 30, 11)
+
+        for project in (unassigned_public_project, inactive_assigned_project):
+            with self.subTest(project=project.name):
+                with self.assertRaises(AttendanceConflict):
+                    submit_attendance(
+                        user=self.user,
+                        project=project,
+                        content="作業",
+                        start_at=start,
+                        end_at=end,
+                        submission_key=uuid4(),
+                    )
 
     def test_form_requires_inputs_and_rejects_invalid_or_24_hour_ranges(self):
         form = AttendanceForm(data={}, user=self.user)
