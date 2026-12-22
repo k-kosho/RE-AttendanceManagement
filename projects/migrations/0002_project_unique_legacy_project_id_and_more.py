@@ -5,19 +5,26 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('projects', '0001_initial'),
+        ("projects", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddConstraint(
-            model_name='project',
-            constraint=models.UniqueConstraint(condition=models.Q(('legacy_id', ''), _negated=True), fields=('legacy_id',), name='unique_legacy_project_id'),
+            model_name="project",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("legacy_id", ""), _negated=True),
+                fields=("legacy_id",),
+                name="unique_legacy_project_id",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='roleallowance',
-            constraint=models.UniqueConstraint(condition=models.Q(('legacy_id', ''), _negated=True), fields=('legacy_id',), name='unique_legacy_allowance_id'),
+            model_name="roleallowance",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("legacy_id", ""), _negated=True),
+                fields=("legacy_id",),
+                name="unique_legacy_allowance_id",
+            ),
         ),
     ]

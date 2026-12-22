@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from accounts.admin_site import management_site
+
 from .models import Attendance, AttendanceDraft
 
 

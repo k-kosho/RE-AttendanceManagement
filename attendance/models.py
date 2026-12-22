@@ -22,7 +22,11 @@ class Attendance(models.Model):
     class Meta:
         ordering = ["-start_at"]
         indexes = [models.Index(fields=["user", "start_at", "end_at"], name="attendance_user_interval_idx")]
-        constraints = [models.CheckConstraint(condition=models.Q(end_at__gt=models.F("start_at")), name="attendance_end_after_start")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_at__gt=models.F("start_at")), name="attendance_end_after_start"
+            )
+        ]
         verbose_name = "勤怠"
         verbose_name_plural = "勤怠"
 
@@ -34,7 +38,8 @@ class AttendanceDraft(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="attendance_draft")
     project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL)
-    work_content = models.TextField(null=True, blank=True)
+    # 既存データに NULL が入り得るため null=True を維持する（データ移行は別対応）。
+    work_content = models.TextField(null=True, blank=True)  # noqa: DJ001
     start_at = models.DateTimeField(null=True, blank=True)
     end_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -48,3 +53,6 @@ class AttendanceDraft(models.Model):
                 name="attendance_draft_end_after_start",
             ),
         ]
+
+    def __str__(self):
+        return f"{self.user} / {self.updated_at:%Y-%m-%d %H:%M}"

@@ -14,7 +14,9 @@ class AdminExecutionLog(models.Model):
         FAILED = "failed", "失敗"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="admin_logs")
+    operator = models.ForeignKey(  # ty: ignore[deprecated]
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="admin_logs"
+    )
     action = models.CharField(max_length=80)
     period = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)
@@ -33,6 +35,9 @@ class AdminExecutionLog(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return f"{self.action} / {self.status} / {self.started_at:%Y-%m-%d %H:%M}"
+
     @classmethod
     @transaction.atomic
     def record_completed(cls, **kwargs):
@@ -42,16 +47,18 @@ class AdminExecutionLog(models.Model):
         entry.save(update_fields=["finished_at"])
         return entry
 
-    def __str__(self):
-        return f"{self.action} / {self.status} / {self.started_at:%Y-%m-%d %H:%M}"
-
 
 class AdminBatchLock(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=40, default="invoice_batch", unique=True)
     locked_until = models.DateTimeField(null=True, blank=True)
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    owner = models.ForeignKey(  # ty: ignore[deprecated]
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
 
     class Meta:
         verbose_name = "一括処理ロック"
         verbose_name_plural = "一括処理ロック"
+
+    def __str__(self):
+        return self.name

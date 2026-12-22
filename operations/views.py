@@ -15,6 +15,7 @@ from accounts.models import User
 from billing.models import BillNotice, Invoice
 from billing.services import InvoiceError, build_invoice_archive, issue_invoice
 from integrations.slack import SlackError, post_channel, send_dm, unreacted_users
+
 from .forms import BillingPeriodForm
 from .models import AdminBatchLock, AdminExecutionLog
 
@@ -73,13 +74,24 @@ def dashboard(request):
         except (TypeError, ValueError):
             messages.error(request, "対象年月を確認してください")
     logs = AdminExecutionLog.objects.select_related("operator")[:30]
-    invoices = Invoice.objects.filter(invoice_period__period=period).select_related("user", "invoice_period").defer("pdf", "calculation_snapshot")
+    invoices = (
+        Invoice.objects.filter(invoice_period__period=period)
+        .select_related("user", "invoice_period")
+        .defer("pdf", "calculation_snapshot")
+    )
     form = BillingPeriodForm(initial={"year": period.year, "month": period.month})
     reaction = BillNotice.objects.first()
-    return render(request, "operations/dashboard.html", {
-        "period": period, "form": form, "logs": logs, "invoices": invoices,
-        "reaction_notice": reaction,
-    })
+    return render(
+        request,
+        "operations/dashboard.html",
+        {
+            "period": period,
+            "form": form,
+            "logs": logs,
+            "invoices": invoices,
+            "reaction_notice": reaction,
+        },
+    )
 
 
 def _validated_period(request, data=None):
@@ -109,7 +121,9 @@ def invoice_action(request):
         if action == "view":
             return _dashboard_redirect(period)
         if action == "issue":
-            users = User.objects.filter(is_active=True, attendance_enabled=True, deleted_at__isnull=True).order_by("name")
+            users = User.objects.filter(is_active=True, attendance_enabled=True, deleted_at__isnull=True).order_by(
+                "name"
+            )
             success, errors = [], []
             with batch_lock(request.user):
                 for user in users:
@@ -121,7 +135,11 @@ def invoice_action(request):
                     except Exception as exc:
                         errors.append(type(exc).__name__)
             slack_note = _post_invoice_summary(period, success)
-            status = AdminExecutionLog.Status.SUCCESS if not errors and not slack_note else (AdminExecutionLog.Status.PARTIAL if success or slack_note else AdminExecutionLog.Status.FAILED)
+            status = (
+                AdminExecutionLog.Status.SUCCESS
+                if not errors and not slack_note
+                else (AdminExecutionLog.Status.PARTIAL if success or slack_note else AdminExecutionLog.Status.FAILED)
+            )
             detail = f"発行 {len(success)} 件、失敗 {len(errors)} 件。" + "\n".join(errors)
             if slack_note:
                 detail += f"\nSlack: {slack_note}"
@@ -133,11 +151,20 @@ def invoice_action(request):
             dm_failed = False
             if user.slack_user_id:
                 try:
-                    send_dm(user.slack_user_id, f"{period:%Y年%m月}分の請求書を再発行しました。管理システムの請求書一覧から取得してください。")
+                    send_dm(
+                        user.slack_user_id,
+                        f"{period:%Y年%m月}分の請求書を再発行しました。管理システムの請求書一覧から取得してください。",
+                    )
                 except SlackError:
                     dm_failed = True
             dm_note = " Slack通知に失敗しました。" if dm_failed else ""
-            _write_log(request.user, "請求書個別再発行", period, AdminExecutionLog.Status.PARTIAL if dm_failed else AdminExecutionLog.Status.SUCCESS, f"v{invoice.version}; Slack通知失敗={dm_failed}")
+            _write_log(
+                request.user,
+                "請求書個別再発行",
+                period,
+                AdminExecutionLog.Status.PARTIAL if dm_failed else AdminExecutionLog.Status.SUCCESS,
+                f"v{invoice.version}; Slack通知失敗={dm_failed}",
+            )
             messages.success(request, f"{user.name}さんの請求書を再発行しました。{dm_note}")
         elif action == "archive":
             return redirect(f"{reverse('invoice_archive')}?{urlencode({'year': period.year, 'month': period.month})}")
@@ -147,7 +174,12 @@ def invoice_action(request):
         if period:
             detail = type(exc).__name__
             _write_log(request.user, "請求書処理", period, AdminExecutionLog.Status.FAILED, detail)
-        messages.error(request, str(exc) if isinstance(exc, (InvoiceError, RuntimeError)) else "請求書処理に失敗しました。操作ログを確認してください")
+        messages.error(
+            request,
+            str(exc)
+            if isinstance(exc, (InvoiceError, RuntimeError))
+            else "請求書処理に失敗しました。操作ログを確認してください",
+        )
     return _dashboard_redirect(period)
 
 
@@ -166,7 +198,10 @@ def _post_invoice_summary(period, invoices):
         for user in users:
             if user.slack_user_id:
                 try:
-                    send_dm(user.slack_user_id, f"{period:%Y年%m月}分の請求書を発行しました。管理システムの請求書一覧から取得してください。")
+                    send_dm(
+                        user.slack_user_id,
+                        f"{period:%Y年%m月}分の請求書を発行しました。管理システムの請求書一覧から取得してください。",
+                    )
                 except SlackError:
                     failed_dms += 1
         return f"DM失敗 {failed_dms}件" if failed_dms else ""
@@ -184,9 +219,13 @@ def invoice_archive(request):
     except InvoiceError as exc:
         messages.error(request, str(exc))
         return _dashboard_redirect(period)
-    response = FileResponse(archive, as_attachment=True, filename=f"invoices-{period:%Y%m}.zip", content_type="application/zip")
+    response = FileResponse(
+        archive, as_attachment=True, filename=f"invoices-{period:%Y%m}.zip", content_type="application/zip"
+    )
     response["Cache-Control"] = "private, no-store"
-    _write_log(request.user, "請求書一括回収", period, AdminExecutionLog.Status.SUCCESS, "ZIPダウンロードを作成しました")
+    _write_log(
+        request.user, "請求書一括回収", period, AdminExecutionLog.Status.SUCCESS, "ZIPダウンロードを作成しました"
+    )
     return response
 
 
@@ -196,7 +235,9 @@ def reaction_status(request):
     if notice is None:
         messages.error(request, "Slack請求書投稿が見つかりません")
         return redirect("management_dashboard")
-    users = User.objects.filter(is_active=True, attendance_enabled=True, deleted_at__isnull=True).exclude(slack_user_id="")
+    users = User.objects.filter(is_active=True, attendance_enabled=True, deleted_at__isnull=True).exclude(
+        slack_user_id=""
+    )
     try:
         pending = unreacted_users(notice, list(users))
     except SlackError as exc:
@@ -214,11 +255,22 @@ def remind_user(request):
         messages.error(request, "請求書投稿またはSlackユーザーIDが見つかりません")
     else:
         try:
-            send_dm(user.slack_user_id, f"{notice.period:%Y年%m月}分の請求書について、Slackのまとめ投稿にリアクションをお願いします。")
-            _write_log(request.user, "Slackリアクション個別催促", notice.period, AdminExecutionLog.Status.SUCCESS, "個別DM送信")
+            send_dm(
+                user.slack_user_id,
+                f"{notice.period:%Y年%m月}分の請求書について、Slackのまとめ投稿にリアクションをお願いします。",
+            )
+            _write_log(
+                request.user, "Slackリアクション個別催促", notice.period, AdminExecutionLog.Status.SUCCESS, "個別DM送信"
+            )
             messages.success(request, f"{user.name}さんへDMを送信しました")
         except SlackError as exc:
-            _write_log(request.user, "Slackリアクション個別催促", notice.period, AdminExecutionLog.Status.FAILED, type(exc).__name__)
+            _write_log(
+                request.user,
+                "Slackリアクション個別催促",
+                notice.period,
+                AdminExecutionLog.Status.FAILED,
+                type(exc).__name__,
+            )
             messages.error(request, str(exc))
     return redirect("reaction_status")
 
@@ -230,21 +282,38 @@ def remind_all(request):
     if not notice:
         messages.error(request, "請求書投稿が見つかりません")
         return redirect("management_dashboard")
-    users = User.objects.filter(is_active=True, attendance_enabled=True, deleted_at__isnull=True).exclude(slack_user_id="")
+    users = User.objects.filter(is_active=True, attendance_enabled=True, deleted_at__isnull=True).exclude(
+        slack_user_id=""
+    )
     try:
         pending = unreacted_users(notice, list(users))
         succeeded, errors = 0, []
         for user in pending:
             try:
-                send_dm(user.slack_user_id, f"{notice.period:%Y年%m月}分の請求書について、Slackのまとめ投稿にリアクションをお願いします。")
+                send_dm(
+                    user.slack_user_id,
+                    f"{notice.period:%Y年%m月}分の請求書について、Slackのまとめ投稿にリアクションをお願いします。",
+                )
                 succeeded += 1
             except SlackError as exc:
                 errors.append(type(exc).__name__)
         status = AdminExecutionLog.Status.PARTIAL if errors else AdminExecutionLog.Status.SUCCESS
-        _write_log(request.user, "Slackリアクション一括催促", notice.period, status, f"DM {succeeded}件、失敗 {len(errors)}件。" + "\n".join(errors))
+        _write_log(
+            request.user,
+            "Slackリアクション一括催促",
+            notice.period,
+            status,
+            f"DM {succeeded}件、失敗 {len(errors)}件。" + "\n".join(errors),
+        )
         messages.success(request, f"{succeeded}人へDMを送信しました。失敗 {len(errors)}件")
     except SlackError as exc:
-        _write_log(request.user, "Slackリアクション一括催促", notice.period, AdminExecutionLog.Status.FAILED, type(exc).__name__)
+        _write_log(
+            request.user,
+            "Slackリアクション一括催促",
+            notice.period,
+            AdminExecutionLog.Status.FAILED,
+            type(exc).__name__,
+        )
         messages.error(request, str(exc))
     return redirect("reaction_status")
 

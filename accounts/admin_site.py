@@ -1,6 +1,7 @@
+from urllib.parse import urlencode
+
 from django.contrib.admin import AdminSite
 from django.shortcuts import redirect
-from urllib.parse import urlencode
 
 from .google_workspace import ADMIN_AUTH_SESSION_KEY, ADMIN_AUTH_SESSION_VALUE
 

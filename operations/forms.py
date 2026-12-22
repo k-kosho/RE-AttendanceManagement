@@ -8,4 +8,3 @@ class BillingPeriodForm(forms.Form):
 
 class ReissueForm(BillingPeriodForm):
     user_id = forms.UUIDField(widget=forms.HiddenInput)
-

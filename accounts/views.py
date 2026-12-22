@@ -1,16 +1,17 @@
 import hashlib
 import secrets
 from datetime import timedelta
+from typing import cast
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordResetConfirmView
 from django.db import transaction
 from django.shortcuts import redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -18,7 +19,6 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
-from django.urls import reverse_lazy
 
 from .forms import EmailAuthenticationForm, InitialPasswordChangeForm, PasswordResetRequestForm
 from .google_workspace import (
@@ -28,7 +28,7 @@ from .google_workspace import (
     get_or_link_allowlisted_admin,
     verify_google_identity,
 )
-from .models import LoginThrottle
+from .models import LoginThrottle, User
 
 GOOGLE_STATE_SESSION_KEY = "accounts.google_workspace_state"
 GOOGLE_NONCE_SESSION_KEY = "accounts.google_workspace_nonce"
@@ -38,10 +38,7 @@ GOOGLE_NEXT_SESSION_KEY = "accounts.google_workspace_next"
 
 def home(request):
     if request.user.is_authenticated:
-        if (
-            request.user.is_admin
-            and request.session.get(ADMIN_AUTH_SESSION_KEY) == ADMIN_AUTH_SESSION_VALUE
-        ):
+        if request.user.is_admin and request.session.get(ADMIN_AUTH_SESSION_KEY) == ADMIN_AUTH_SESSION_VALUE:
             return redirect("management_dashboard")
         if request.user.can_use_attendance:
             return redirect("attendance_form")
@@ -67,7 +64,7 @@ def _login(request):
         throttle = None
 
     if request.method == "POST" and form.is_valid():
-        user = form.get_user()
+        user = cast(User, form.get_user())
         if user.can_use_attendance:
             if user.password_reset_required:
                 if throttle:
@@ -236,11 +233,12 @@ class PasswordResetConfirm(PasswordResetConfirmView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        self.user.password_reset_required = False
+        user = cast(User, self.user)
+        user.password_reset_required = False
         # Setting a new password through the verified reset link completes the
         # initial password setup as well.
-        self.user.must_change_password = False
-        self.user.save(update_fields=["password_reset_required", "must_change_password"])
+        user.must_change_password = False
+        user.save(update_fields=["password_reset_required", "must_change_password"])
         return response
 
 

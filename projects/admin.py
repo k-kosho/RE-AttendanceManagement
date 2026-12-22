@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 
 from accounts.admin_site import management_site
+
 from .models import Project, ProjectAssignment, RoleAllowance, WageUpgrade
 
 

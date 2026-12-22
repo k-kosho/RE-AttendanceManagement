@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -24,7 +25,7 @@ class FakeGoogleFlow:
 
     def __init__(self):
         self.credentials = SimpleNamespace(id_token="synthetic-id-token")
-        self.fetch_token_args = None
+        self.fetch_token_args: dict[str, Any] | None = None
 
     def authorization_url(self, **kwargs):
         self.authorization_parameters = kwargs
@@ -112,12 +113,8 @@ class GoogleWorkspaceLoginTests(TestCase):
         self.assertEqual(flow.authorization_parameters["access_type"], "online")
         self.assertTrue(flow.authorization_parameters["nonce"])
         self.assertEqual(self.client.session["accounts.google_workspace_state"], "synthetic-state")
-        self.assertEqual(
-            self.client.session["accounts.google_workspace_code_verifier"], flow.code_verifier
-        )
-        self.assertEqual(
-            self.client.session["accounts.google_workspace_next"], "/management/operations/"
-        )
+        self.assertEqual(self.client.session["accounts.google_workspace_code_verifier"], flow.code_verifier)
+        self.assertEqual(self.client.session["accounts.google_workspace_next"], "/management/operations/")
         self.assertNotIn(GOOGLE_SETTINGS["GOOGLE_WORKSPACE_CLIENT_SECRET"], response["Location"])
 
     @patch("accounts.views.verify_google_identity")
@@ -132,6 +129,7 @@ class GoogleWorkspaceLoginTests(TestCase):
         response = self.callback()
 
         self.assertRedirects(response, "/management/operations/", fetch_redirect_response=False)
+        assert flow.fetch_token_args is not None
         self.assertEqual(flow.fetch_token_args["timeout"], 10)
         self.assertIn("code=synthetic-one-time-code", flow.fetch_token_args["authorization_response"])
         user.refresh_from_db()
@@ -212,9 +210,7 @@ class GoogleWorkspaceLoginTests(TestCase):
 @override_settings(**GOOGLE_SETTINGS)
 class GoogleWorkspaceIdentityValidationTests(TestCase):
     @patch("accounts.google_workspace.id_token.verify_oauth2_token")
-    def test_token_audience_nonce_email_verification_and_workspace_domain_are_checked(
-        self, verify_token
-    ):
+    def test_token_audience_nonce_email_verification_and_workspace_domain_are_checked(self, verify_token):
         from accounts.google_workspace import GoogleWorkspaceAuthError, verify_google_identity
 
         claims = {

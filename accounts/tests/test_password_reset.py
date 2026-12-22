@@ -1,5 +1,5 @@
-from datetime import datetime, timedelta
 import re
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from django.conf import settings
@@ -43,9 +43,7 @@ class PasswordResetEmailTests(TestCase):
         old_session_client = Client()
         old_session_client.force_login(self.user)
 
-        response = self.client.post(
-            reverse("password_reset"), {"email": f"  {self.user.email.upper()}  "}
-        )
+        response = self.client.post(reverse("password_reset"), {"email": f"  {self.user.email.upper()}  "})
 
         self.assertRedirects(
             response,
@@ -56,10 +54,9 @@ class PasswordResetEmailTests(TestCase):
         self.assertIn("24時間以内", mail.outbox[0].body)
         self.assertIn("password-reset/", mail.outbox[0].body)
 
-        token_path = re.search(
-            r"/password-reset/([^/]+)/([^/\s]+)", mail.outbox[0].body
-        )
+        token_path = re.search(r"/password-reset/([^/]+)/([^/\s]+)", str(mail.outbox[0].body))
         self.assertIsNotNone(token_path)
+        assert token_path is not None
         token_url = f"/password-reset/{token_path.group(1)}/{token_path.group(2)}"
         confirm = self.client.get(token_url, follow=True)
         self.assertTrue(confirm.context["validlink"])
@@ -94,9 +91,7 @@ class PasswordResetEmailTests(TestCase):
             name="無効なリセット対象",
             is_active=False,
         )
-        known = self.client.post(
-            reverse("password_reset"), {"email": self.user.email}, follow=True
-        )
+        known = self.client.post(reverse("password_reset"), {"email": self.user.email}, follow=True)
         known_body = known.content
         self.assertEqual(len(mail.outbox), 1)
         mail.outbox.clear()
@@ -201,9 +196,7 @@ class AdminManagedPasswordResetTests(TestCase):
         target_client = Client()
         target_client.force_login(self.target)
 
-        change_page = self.admin_client.get(
-            reverse("management_admin:accounts_user_change", args=[self.target.pk])
-        )
+        change_page = self.admin_client.get(reverse("management_admin:accounts_user_change", args=[self.target.pk]))
         self.assertContains(change_page, self.reset_url)
 
         response = self.admin_client.post(
@@ -243,9 +236,7 @@ class AdminManagedPasswordResetTests(TestCase):
             {"username": self.target.email, "password": self.temporary_password},
         )
         forced_change = target_client.get(reverse("attendance_form"))
-        self.assertEqual(
-            forced_change["Location"], reverse("initial_password_change")
-        )
+        self.assertEqual(forced_change["Location"], reverse("initial_password_change"))
 
     def test_admin_reset_requires_identity_confirmation_and_password_policy(self):
         invalid = self.admin_client.post(

@@ -15,3 +15,6 @@ class BillNotice(models.Model):
         ordering = ["-created_at"]
         verbose_name = "請求Slack投稿"
         verbose_name_plural = "請求Slack投稿"
+
+    def __str__(self):
+        return f"{self.period} / {self.channel_id} / {self.message_ts}"

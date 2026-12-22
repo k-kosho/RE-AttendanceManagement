@@ -1,13 +1,15 @@
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from urllib.parse import urlencode
 from django.views.decorators.http import require_GET, require_http_methods
 
 from accounts.decorators import attendance_required
+from accounts.forms import BillingProfileForm
+
 from .access import get_accessible_invoice_or_404, invoices_visible_to
-from .forms import BillingProfileForm
 from .models import UserBillingProfile
 
 

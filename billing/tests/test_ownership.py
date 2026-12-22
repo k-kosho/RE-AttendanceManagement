@@ -11,11 +11,15 @@ from operations.models import AdminExecutionLog
 class BillingOwnershipTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
-            email="owner@example.com", password="test-only-password-123", name="本人",
+            email="owner@example.com",
+            password="test-only-password-123",
+            name="本人",
             must_change_password=False,
         )
         self.other_user = User.objects.create_user(
-            email="other@example.com", password="test-only-password-123", name="別の人",
+            email="other@example.com",
+            password="test-only-password-123",
+            name="別の人",
             must_change_password=False,
         )
         self.own_profile = UserBillingProfile.objects.create(
