@@ -101,6 +101,26 @@ class AttendanceUtilityTests(TestCase):
         self.assertEqual(Attendance.objects.count(), 2)
         self.assertEqual(adjacent.start_at, end)
 
+    def test_submission_rejects_overlaps_across_midnight(self):
+        submit_attendance(
+            user=self.user,
+            project=self.project1,
+            content="日付をまたぐ勤怠",
+            start_at=local_datetime(2026, 7, 30, 23, 30),
+            end_at=local_datetime(2026, 7, 31, 0, 30),
+            submission_key=uuid4(),
+        )
+
+        with self.assertRaises(AttendanceConflict):
+            submit_attendance(
+                user=self.user,
+                project=self.project2,
+                content="重複する勤怠",
+                start_at=local_datetime(2026, 7, 31, 0, 15),
+                end_at=local_datetime(2026, 7, 31, 1),
+                submission_key=uuid4(),
+            )
+
     def test_duplicate_submission_key_is_idempotent(self):
         key = uuid4()
         values = {
