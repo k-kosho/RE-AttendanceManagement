@@ -108,3 +108,21 @@ class AttendanceActionTests(TestCase):
         response = self.client.post(self.url, adjacent)
         self.assertRedirects(response, reverse("attendance_history"), fetch_redirect_response=False)
         self.assertEqual(Attendance.objects.count(), 2)
+
+    def test_monthly_summary_requires_login_and_rejects_future_month(self):
+        url = reverse("monthly_summary")
+
+        # ログインしていないと、ログイン画面に移動する
+        response = self.client.get(url)
+        self.assertRedirects(response, f"/login/?next={url}", fetch_redirect_response=False)
+
+        # 過去の月は表示できる
+        self.client.force_login(self.user)
+        response = self.client.get(url, {"year": 2026, "month": 7})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "2026年7月 実績")
+
+        # 未来の月は表示せず、当月の画面に戻す
+        next_year = timezone.localdate().year + 1
+        response = self.client.get(url, {"year": next_year, "month": 1})
+        self.assertRedirects(response, url, fetch_redirect_response=False)
