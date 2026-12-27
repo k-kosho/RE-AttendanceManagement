@@ -18,6 +18,9 @@ class InvoiceError(Exception):
     pass
 
 
+MIN_INVOICE_ITEM_ROWS = 14
+
+
 def validate_period(period):
     today = timezone.localdate()
     if period.day != 1 or (period.year, period.month) >= (today.year, today.month):
@@ -25,6 +28,8 @@ def validate_period(period):
 
 
 def invoice_pdf(*, user, profile, period, sequence, version, summary):
+    line_items = summary.get("line_items", [])
+    padded_items = line_items + [None] * max(0, MIN_INVOICE_ITEM_ROWS - len(line_items))
     context = {
         "user": user,
         "profile": profile,
@@ -32,12 +37,18 @@ def invoice_pdf(*, user, profile, period, sequence, version, summary):
         "sequence": sequence,
         "version": version,
         "summary": summary,
+        "padded_items": padded_items,
         "issued_on": timezone.localdate(),
         "due_on": _payment_due_date(timezone.localdate()),
         "is_invoice": profile.is_invoice_registered,
         "recipient_name": settings.INVOICE_RECIPIENT_NAME,
     }
-    html = render_to_string("billing/invoice.html", context)
+    template_name = (
+        "billing/invoice_qualified.html"
+        if profile.is_invoice_registered
+        else "billing/invoice_normal.html"
+    )
+    html = render_to_string(template_name, context)
     return HTML(string=html, base_url=str(settings.BASE_DIR)).write_pdf()
 
 
