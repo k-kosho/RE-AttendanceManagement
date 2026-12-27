@@ -71,6 +71,19 @@ class AttendanceActionTests(TestCase):
         self.assertTrue(response.context["form"].errors["project"])
         self.assertEqual(Attendance.objects.count(), 0)
 
+    def test_submit_continue_returns_to_form_with_authenticated_session(self):
+        self.client.force_login(self.user)
+        payload = self.attendance_payload()
+        payload["action"] = "submit_continue"
+
+        response = self.client.post(self.url, payload)
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertEqual(Attendance.objects.count(), 1)
+        page = self.client.get(self.url)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.context["user"], self.user)
+
     def test_draft_save_and_load_do_not_store_or_return_password(self):
         self.client.force_login(self.user)
         payload = self.attendance_payload()
