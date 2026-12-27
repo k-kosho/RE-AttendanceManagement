@@ -43,11 +43,7 @@ def invoice_pdf(*, user, profile, period, sequence, version, summary):
         "is_invoice": profile.is_invoice_registered,
         "recipient_name": settings.INVOICE_RECIPIENT_NAME,
     }
-    template_name = (
-        "billing/invoice_qualified.html"
-        if profile.is_invoice_registered
-        else "billing/invoice_normal.html"
-    )
+    template_name = "billing/invoice_qualified.html" if profile.is_invoice_registered else "billing/invoice_normal.html"
     html = render_to_string(template_name, context)
     return HTML(string=html, base_url=str(settings.BASE_DIR)).write_pdf()
 
