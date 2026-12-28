@@ -63,14 +63,14 @@ class AttendanceUtilityTests(TestCase):
         form = AttendanceForm(data={}, user=self.user)
         self.assertFalse(form.is_valid())
         self.assertIn("project", form.errors)
-        self.assertIn("content", form.errors)
+        self.assertIn("work_content", form.errors)
         self.assertIn("start_at", form.errors)
         self.assertIn("end_at", form.errors)
 
         too_long = AttendanceForm(
             data={
                 "project": str(self.project1.pk),
-                "content": "作業",
+                "work_content": "作業",
                 "start_at": "2026-07-30T10:00",
                 "end_at": "2026-07-31T10:00",
                 "submission_key": str(uuid4()),
@@ -83,7 +83,7 @@ class AttendanceUtilityTests(TestCase):
         invalid_datetime = AttendanceForm(
             data={
                 "project": str(self.project1.pk),
-                "content": "作業",
+                "work_content": "作業",
                 "start_at": "invalid",
                 "end_at": "invalid",
                 "submission_key": str(uuid4()),

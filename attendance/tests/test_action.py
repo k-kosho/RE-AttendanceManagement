@@ -31,7 +31,7 @@ class AttendanceActionTests(TestCase):
         return {
             "action": "submit",
             "project": str(self.project.pk),
-            "content": "作業",
+            "work_content": "作業",
             "start_at": start,
             "end_at": end,
             "submission_key": str(uuid4()),
@@ -74,7 +74,6 @@ class AttendanceActionTests(TestCase):
     def test_draft_save_and_load_do_not_store_or_return_password(self):
         self.client.force_login(self.user)
         payload = self.attendance_payload()
-        payload["work_content"] = payload["content"]
         payload.update(action="save_draft", password="secret-from-old-form")
 
         response = self.client.post(self.url, payload, follow=True)
