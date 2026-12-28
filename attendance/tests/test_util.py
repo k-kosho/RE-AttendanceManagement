@@ -25,12 +25,8 @@ class AttendanceUtilityTests(TestCase):
             name="テスト利用者",
             must_change_password=False,
         )
-        self.project1 = Project.objects.create(
-            name="PJ1", hourly_wage=1000, available_to_all=True
-        )
-        self.project2 = Project.objects.create(
-            name="PJ2", hourly_wage=2000, available_to_all=True
-        )
+        self.project1 = Project.objects.create(name="PJ1", hourly_wage=1000, available_to_all=True)
+        self.project2 = Project.objects.create(name="PJ2", hourly_wage=2000, available_to_all=True)
         ProjectAssignment.objects.create(user=self.user, project=self.project1)
         ProjectAssignment.objects.create(user=self.user, project=self.project2)
 
