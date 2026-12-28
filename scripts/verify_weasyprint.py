@@ -11,7 +11,6 @@ from pathlib import Path
 
 from weasyprint import HTML, __version__
 
-
 ROW_COUNT = 42
 
 
@@ -34,13 +33,9 @@ def invoice_html(title: str, invoice_no: str, qualified: bool) -> str:
             "</tr>"
         )
 
-    registration = (
-        '<p class="registration">登録番号：T-EXAMPLE-ONLY（検証用）</p>'
-        if qualified
-        else ""
-    )
+    registration = '<p class="registration">登録番号：T-EXAMPLE-ONLY（検証用）</p>' if qualified else ""
     return f"""\
-<section class="invoice{' qualified' if qualified else ''}">
+<section class="invoice{" qualified" if qualified else ""}">
   <header>
     <p class="eyebrow">PDF RENDER CHECK / SAMPLE DATA ONLY</p>
     <h1>{escape(title)}</h1>
@@ -56,7 +51,7 @@ def invoice_html(title: str, invoice_no: str, qualified: bool) -> str:
   <p class="amount-summary">小計 ¥{subtotal:,}　消費税（10%） ¥{tax:,}</p>
   <table>
     <thead><tr><th>No.</th><th>作業内容</th><th>時間</th><th>単価</th><th>金額</th></tr></thead>
-    <tbody>{''.join(rows)}</tbody>
+    <tbody>{"".join(rows)}</tbody>
   </table>
   <footer>
     <span>文字見本：日本語／カタカナ／ひらがな／記号 ￥・〜（）</span>
@@ -141,9 +136,7 @@ def main() -> int:
 
     document = HTML(string=build_html()).render()
     if len(document.pages) < 4:
-        raise SystemExit(
-            f"Expected at least 4 pages for the long-detail sample; got {len(document.pages)}"
-        )
+        raise SystemExit(f"Expected at least 4 pages for the long-detail sample; got {len(document.pages)}")
     pdf = document.write_pdf()
     if not pdf.startswith(b"%PDF-"):
         raise SystemExit("WeasyPrint did not return a valid PDF header")
@@ -157,8 +150,7 @@ def main() -> int:
         destination = str(output)
 
     print(
-        f"Font: {font_match}; WeasyPrint {__version__}: rendered "
-        f"{len(document.pages)} pages to {destination}",
+        f"Font: {font_match}; WeasyPrint {__version__}: rendered {len(document.pages)} pages to {destination}",
         file=sys.stderr,
     )
     return 0

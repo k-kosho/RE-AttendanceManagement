@@ -10,14 +10,14 @@ class InvoicePeriod(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     period = models.DateField(unique=True, help_text="請求対象月の1日")
     submission_deadline = models.DateTimeField(null=True, blank=True)
-    created_by = models.ForeignKey(
+    created_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="created_invoice_periods",
     )
-    updated_by = models.ForeignKey(
+    updated_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,

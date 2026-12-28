@@ -6,7 +6,7 @@ cd "$PROJECT_ROOT"
 
 PYTHON="$PROJECT_ROOT/.venv/bin/python"
 if [[ ! -x "$PYTHON" ]]; then
-  echo "Missing .venv. Create it and install requirements.txt first." >&2
+  echo "Missing .venv. Run 'uv sync --frozen' first." >&2
   exit 1
 fi
 

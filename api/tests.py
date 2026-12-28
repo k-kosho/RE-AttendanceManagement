@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from django.conf import settings
 from django.test import Client, TestCase
 
@@ -31,4 +29,4 @@ class ApiFoundationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response["Content-Type"])
-        self.assertIn("<div id=\"root\"></div>", response.content.decode())
+        self.assertIn('<div id="root"></div>', response.content.decode())

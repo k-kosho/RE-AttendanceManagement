@@ -44,7 +44,7 @@ def has_other_active_admin(*, exclude_allowlist_id=None, exclude_user_id=None):
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)  # ty: ignore[incompatible-attribute-override]
     email = models.EmailField(unique=True)
     google_sub = models.CharField(max_length=255, blank=True, default="")
     name = models.CharField("氏名", max_length=120)
@@ -67,8 +67,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         verbose_name = "ユーザー"
         verbose_name_plural = "ユーザー"
         constraints = [
-            models.UniqueConstraint(fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_user_id"),
-            models.UniqueConstraint(fields=["google_sub"], condition=~models.Q(google_sub=""), name="unique_google_workspace_sub"),
+            models.UniqueConstraint(
+                fields=["legacy_id"], condition=~models.Q(legacy_id=""), name="unique_legacy_user_id"
+            ),
+            models.UniqueConstraint(
+                fields=["google_sub"], condition=~models.Q(google_sub=""), name="unique_google_workspace_sub"
+            ),
         ]
 
     def save(self, *args, **kwargs):
@@ -112,7 +116,11 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def is_admin(self):
-        return self.is_active and self.deleted_at is None and hasattr(self, "admin_allowlist") and self.admin_allowlist.active
+        return (
+            self.is_active
+            and self.deleted_at is None
+            and AdminAllowlist.objects.filter(user_id=self.pk, active=True).exists()
+        )
 
     @property
     def can_use_attendance(self):
@@ -173,6 +181,21 @@ class AdminAllowlist(models.Model):
     def __str__(self):
         return f"{self.user.email} ({'有効' if self.active else '無効'})"
 
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        current = None
+        if self.pk:
+            current = type(self).objects.filter(pk=self.pk).select_related("user").first()
+        current_is_admin = bool(
+            current and current.active and current.user.is_active and current.user.deleted_at is None
+        )
+        resulting_user_is_admin = self.user.is_active and self.user.deleted_at is None
+        if current_is_admin and not (self.active and resulting_user_is_admin):
+            _ensure_another_active_admin(exclude_allowlist_id=self.pk, lock=True)
+        self.user.is_staff = self.active
+        self.user.save(update_fields=["is_staff"])
+        super().save(*args, **kwargs)
+
     def clean(self):
         super().clean()
         if not self.pk:
@@ -184,19 +207,6 @@ class AdminAllowlist(models.Model):
         resulting_user_is_admin = self.user.is_active and self.user.deleted_at is None
         if current_is_admin and not (self.active and resulting_user_is_admin):
             _ensure_another_active_admin(exclude_allowlist_id=self.pk)
-
-    @transaction.atomic
-    def save(self, *args, **kwargs):
-        current = None
-        if self.pk:
-            current = type(self).objects.filter(pk=self.pk).select_related("user").first()
-        current_is_admin = bool(current and current.active and current.user.is_active and current.user.deleted_at is None)
-        resulting_user_is_admin = self.user.is_active and self.user.deleted_at is None
-        if current_is_admin and not (self.active and resulting_user_is_admin):
-            _ensure_another_active_admin(exclude_allowlist_id=self.pk, lock=True)
-        self.user.is_staff = self.active
-        self.user.save(update_fields=["is_staff"])
-        super().save(*args, **kwargs)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
@@ -217,3 +227,6 @@ class LoginThrottle(models.Model):
     class Meta:
         verbose_name = "ログイン試行制限"
         verbose_name_plural = "ログイン試行制限"
+
+    def __str__(self):
+        return f"{self.email_digest} ({self.failures}回)"

@@ -4,14 +4,13 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('projects', '0003_alter_projectassignment_id_and_more'),
+        ("projects", "0003_alter_projectassignment_id_and_more"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='roleallowance',
-            options={'ordering': ['user__name', 'name'], 'verbose_name': '役職手当', 'verbose_name_plural': '役職手当'},
+            name="roleallowance",
+            options={"ordering": ["user__name", "name"], "verbose_name": "役職手当", "verbose_name_plural": "役職手当"},
         ),
     ]

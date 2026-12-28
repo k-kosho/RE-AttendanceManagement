@@ -4,14 +4,17 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('billing', '0004_alter_billnotice_id'),
+        ("billing", "0004_alter_billnotice_id"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='invoice',
-            options={'ordering': ['-period', 'user__name', '-version'], 'verbose_name': '請求書', 'verbose_name_plural': '請求書'},
+            name="invoice",
+            options={
+                "ordering": ["-period", "user__name", "-version"],
+                "verbose_name": "請求書",
+                "verbose_name_plural": "請求書",
+            },
         ),
     ]

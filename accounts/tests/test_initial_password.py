@@ -47,9 +47,7 @@ class InitialPasswordChangeTests(TestCase):
                     fetch_redirect_response=False,
                 )
 
-        self.assertEqual(
-            self.client.get(reverse("initial_password_change")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("initial_password_change")).status_code, 200)
         management_data_response = self.client.get("/management/db/")
         self.assertRedirects(
             management_data_response,
@@ -89,9 +87,7 @@ class InitialPasswordChangeTests(TestCase):
             },
         )
 
-        self.assertRedirects(
-            response, reverse("attendance_form"), fetch_redirect_response=False
-        )
+        self.assertRedirects(response, reverse("attendance_form"), fetch_redirect_response=False)
         user.refresh_from_db()
         self.assertFalse(user.must_change_password)
         self.assertTrue(user.check_password(self.new_password))
@@ -148,9 +144,7 @@ class InitialPasswordChangeTests(TestCase):
     @patch("accounts.management.commands.set_initial_password.sys.stdin")
     @patch("accounts.management.commands.set_initial_password.getpass")
     @patch("builtins.input")
-    def test_initial_password_command_sets_hash_and_requires_change(
-        self, input_mock, getpass_mock, stdin
-    ):
+    def test_initial_password_command_sets_hash_and_requires_change(self, input_mock, getpass_mock, stdin):
         user = self.create_user()
         user.password_reset_required = True
         user.must_change_password = True

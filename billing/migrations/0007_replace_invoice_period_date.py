@@ -26,9 +26,8 @@ def restore_invoice_period_dates(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('billing', '0006_add_invoice_period_and_submission_fields'),
+        ("billing", "0006_add_invoice_period_and_submission_fields"),
     ]
 
     operations = [
@@ -43,11 +42,15 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AlterModelOptions(
-            name='invoice',
-            options={'ordering': ['-invoice_period__period', 'user__name', '-version'], 'verbose_name': '請求書', 'verbose_name_plural': '請求書'},
+            name="invoice",
+            options={
+                "ordering": ["-invoice_period__period", "user__name", "-version"],
+                "verbose_name": "請求書",
+                "verbose_name_plural": "請求書",
+            },
         ),
         migrations.RemoveField(
-            model_name='invoice',
-            name='period',
+            model_name="invoice",
+            name="period",
         ),
     ]

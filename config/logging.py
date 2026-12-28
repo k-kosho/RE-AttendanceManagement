@@ -1,7 +1,7 @@
 """Redact common credentials and personal data from application log records."""
+
 import logging
 import re
-
 
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 _SLACK_TOKEN = re.compile(r"\bxox[a-z]-[A-Za-z0-9-]+\b")
@@ -24,9 +24,7 @@ _LABELED_BANK_JA = re.compile(
     r"(銀行口座|口座(?:番号|情報)?|振込先)(\s*[:=：]\s*)"
     r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
-_RESET_PATH = re.compile(
-    r"(/password-reset/)[A-Za-z0-9_-]+/[A-Za-z0-9-]+/?", re.IGNORECASE
-)
+_RESET_PATH = re.compile(r"(/password-reset/)[A-Za-z0-9_-]+/[A-Za-z0-9-]+/?", re.IGNORECASE)
 _QUERY_STRING = re.compile(r"(https?://[^\s?#]+)\?[^\s#]*", re.IGNORECASE)
 _REQUEST_QUERY = re.compile(r"\?[^\s#]+")
 

@@ -93,8 +93,11 @@ def get_or_link_allowlisted_admin(*, subject, email):
             return user
     except IntegrityError:
         user = User.objects.filter(google_sub=subject).first()
-        if user and user.is_active and user.deleted_at is None and AdminAllowlist.objects.filter(
-            user_id=user.pk, active=True
-        ).exists():
+        if (
+            user
+            and user.is_active
+            and user.deleted_at is None
+            and AdminAllowlist.objects.filter(user_id=user.pk, active=True).exists()
+        ):
             return user
         return None

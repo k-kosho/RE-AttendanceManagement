@@ -4,16 +4,17 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+
+from operations.models import AdminExecutionLog
 
 from .admin_site import management_site
 from .forms import AccountCreateForm, AdminTemporaryPasswordResetForm
 from .models import AdminAllowlist, LoginThrottle, User, has_other_active_admin
-from operations.models import AdminExecutionLog
 
 
 def _log_allowlist_change(request, *, action, allowlist_id, user_id, active, previous=None):
@@ -38,7 +39,20 @@ class ManagedUserAdmin(UserAdmin):
     search_fields = ("email", "name", "legacy_id")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("利用者情報", {"fields": ("name", "attendance_enabled", "must_change_password", "slack_user_id", "legacy_id", "deleted_at", "password_reset_required")}),
+        (
+            "利用者情報",
+            {
+                "fields": (
+                    "name",
+                    "attendance_enabled",
+                    "must_change_password",
+                    "slack_user_id",
+                    "legacy_id",
+                    "deleted_at",
+                    "password_reset_required",
+                )
+            },
+        ),
         ("状態", {"fields": ("is_active",)}),
         ("日時", {"fields": ("last_login", "date_joined")}),
     )
@@ -81,9 +95,7 @@ class ManagedUserAdmin(UserAdmin):
                 target.set_password(form.cleaned_data["password1"])
                 target.password_reset_required = False
                 target.must_change_password = True
-                target.save(
-                    update_fields=["password", "password_reset_required", "must_change_password"]
-                )
+                target.save(update_fields=["password", "password_reset_required", "must_change_password"])
                 AdminExecutionLog.record_completed(
                     operator=request.user,
                     action="利用者パスワード初期化",
@@ -98,9 +110,7 @@ class ManagedUserAdmin(UserAdmin):
                 "一時パスワードを設定しました。ログインURLとは別の安全な経路で本人へ伝えてください。",
                 level=messages.SUCCESS,
             )
-            return redirect(
-                reverse("management_admin:accounts_user_change", args=[user.pk])
-            )
+            return redirect(reverse("management_admin:accounts_user_change", args=[user.pk]))
 
         context = {
             **self.admin_site.each_context(request),
@@ -134,6 +144,7 @@ class ManagedUserAdmin(UserAdmin):
         if obj is None:
             kwargs["form"] = self.add_form
         return super().get_form(request, obj, **kwargs)
+
 
 @admin.register(AdminAllowlist, site=management_site)
 class AdminAllowlistAdmin(admin.ModelAdmin):
@@ -183,8 +194,10 @@ class AdminAllowlistAdmin(admin.ModelAdmin):
 class LoginThrottleAdmin(admin.ModelAdmin):
     list_display = ("email_digest", "failures", "blocked_until", "updated_at")
     readonly_fields = ("email_digest", "failures", "blocked_until", "updated_at")
+
     def has_add_permission(self, request):
         return False
+
     def has_change_permission(self, request, obj=None):
         return False
 

@@ -110,12 +110,15 @@ class UserAuthenticationTests(TestCase):
 
     def test_five_password_failures_apply_temporary_email_throttle(self):
         for _ in range(5):
-            response = self.login(password="incorrect-test-password")
+            self.login(password="incorrect-test-password")
 
         throttle = LoginThrottle.objects.get()
         self.assertEqual(throttle.failures, 5)
-        self.assertGreater(throttle.blocked_until, timezone.now())
-        self.assertLessEqual(throttle.blocked_until, timezone.now() + timedelta(minutes=15, seconds=1))
+        blocked_until = throttle.blocked_until
+        self.assertIsNotNone(blocked_until)
+        assert blocked_until is not None
+        self.assertGreater(blocked_until, timezone.now())
+        self.assertLessEqual(blocked_until, timezone.now() + timedelta(minutes=15, seconds=1))
 
         blocked = self.login()
         self.assertContains(blocked, "ログイン試行が多いため")

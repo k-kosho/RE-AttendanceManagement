@@ -2,15 +2,12 @@ import logging
 import re
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from accounts.models import User
 from config.logging import SafeLogFilter
-
-
-User = get_user_model()
 
 
 @override_settings(
@@ -53,9 +50,10 @@ class WebSecurityTests(TestCase):
         self.assertTrue(csrf_cookie["secure"])
         self.assertEqual(csrf_cookie["samesite"], "Lax")
 
-        token = re.search(
-            rb'name="csrfmiddlewaretoken" value="([^"]+)"', page.content
-        ).group(1).decode()
+        match = re.search(rb'name="csrfmiddlewaretoken" value="([^"]+)"', page.content)
+        self.assertIsNotNone(match)
+        assert match is not None
+        token = match.group(1).decode()
         response = client.post(
             self.login_url,
             {

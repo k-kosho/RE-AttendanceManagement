@@ -1,4 +1,5 @@
 """Small Slack Web API client; secrets are read from Django settings."""
+
 import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -16,7 +17,10 @@ def api(method, payload):
     request = Request(
         f"https://slack.com/api/{method}",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Authorization": f"Bearer {settings.SLACK_BOT_TOKEN}", "Content-Type": "application/json; charset=utf-8"},
+        headers={
+            "Authorization": f"Bearer {settings.SLACK_BOT_TOKEN}",
+            "Content-Type": "application/json; charset=utf-8",
+        },
         method="POST",
     )
     try:

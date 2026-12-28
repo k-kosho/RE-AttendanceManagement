@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0007_require_initial_password_change'),
-        ('accounts', '0007_user_google_sub_and_unique_google_sub'),
+        ("accounts", "0007_require_initial_password_change"),
+        ("accounts", "0007_user_google_sub_and_unique_google_sub"),
     ]
 
-    operations = [
-    ]
+    operations = []

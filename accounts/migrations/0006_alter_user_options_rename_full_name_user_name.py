@@ -4,19 +4,18 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0005_loginthrottle_id_alter_loginthrottle_email_digest'),
+        ("accounts", "0005_loginthrottle_id_alter_loginthrottle_email_digest"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='user',
-            options={'ordering': ['name', 'email'], 'verbose_name': 'ユーザー', 'verbose_name_plural': 'ユーザー'},
+            name="user",
+            options={"ordering": ["name", "email"], "verbose_name": "ユーザー", "verbose_name_plural": "ユーザー"},
         ),
         migrations.RenameField(
-            model_name='user',
-            old_name='full_name',
-            new_name='name',
+            model_name="user",
+            old_name="full_name",
+            new_name="name",
         ),
     ]

@@ -214,4 +214,3 @@ class AttendanceUtilityTests(TestCase):
         )
         self.assertEqual(summary["total"], 9790)
         self.assertEqual(summary["tax"], 890)
-

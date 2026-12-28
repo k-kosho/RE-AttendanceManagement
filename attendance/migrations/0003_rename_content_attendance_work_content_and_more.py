@@ -4,20 +4,19 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('attendance', '0002_alter_attendancedraft_content_and_more'),
+        ("attendance", "0002_alter_attendancedraft_content_and_more"),
     ]
 
     operations = [
         migrations.RenameField(
-            model_name='attendance',
-            old_name='content',
-            new_name='work_content',
+            model_name="attendance",
+            old_name="content",
+            new_name="work_content",
         ),
         migrations.RenameField(
-            model_name='attendancedraft',
-            old_name='content',
-            new_name='work_content',
+            model_name="attendancedraft",
+            old_name="content",
+            new_name="work_content",
         ),
     ]
