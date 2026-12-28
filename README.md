@@ -466,7 +466,7 @@ python manage.py import_legacy_csv /secure/path/to/csv
 | `SECURE_SSL_REDIRECT` | HTTPSへリダイレクト。本番では既定で有効 |
 | `SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, `SECURE_HSTS_PRELOAD` | HSTSの有効期間と適用範囲。本番向けの既定値を設定 |
 | `TAX_PERCENTAGE` | 請求金額の税率。初期値10 |
-| `INVOICE_RECIPIENT_NAME` | 請求書の宛先。初期値「請求先サンプル」 |
+| `INVOICE_RECIPIENT_NAME` | 請求書の宛先。既定値は「株式会社晃商ホールディングス」 |
 | `SLACK_BOT_TOKEN` | Slack Bot OAuth Token |
 | `BILL_CHANNEL_ID` | 請求書まとめ投稿先チャンネル |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | パスワードリセットメール用SMTP |

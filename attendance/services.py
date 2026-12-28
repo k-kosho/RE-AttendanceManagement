@@ -1,5 +1,5 @@
 from datetime import datetime, time
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.conf import settings
@@ -122,12 +122,26 @@ def monthly_worktime(user, year, month):
             }
         )
 
-    tax_rate = Decimal(str(settings.TAX_PERCENTAGE)) / Decimal("100")
     subtotal = sum(item["amount"] for item in line_items)
-    total = 0
-    for item in line_items:
-        item["amount_with_tax"] = round_yen(Decimal(item["amount"]) * (Decimal("1") + tax_rate))
-        total += item["amount_with_tax"]
+    tax_rate = Decimal(str(settings.TAX_PERCENTAGE)) / Decimal("100")
+    tax = round_yen(Decimal(subtotal) * tax_rate)
+
+    # The invoice tax is rounded once for the invoice's current single tax rate.
+    # Allocate that rounded amount across lines only to keep the normal invoice's
+    # per-line tax-inclusive amounts consistent with the invoice total.
+    exact_line_taxes = [Decimal(item["amount"]) * tax_rate for item in line_items]
+    line_taxes = [int(value.to_integral_value(rounding=ROUND_FLOOR)) for value in exact_line_taxes]
+    remaining_tax = tax - sum(line_taxes)
+    remainder_order = sorted(
+        range(len(line_items)),
+        key=lambda index: exact_line_taxes[index] - line_taxes[index],
+        reverse=True,
+    )
+    for index in remainder_order[:remaining_tax]:
+        line_taxes[index] += 1
+    for item, line_tax in zip(line_items, line_taxes, strict=True):
+        item["amount_with_tax"] = item["amount"] + line_tax
+    total = subtotal + tax
     project_time = {
         str(key): {"name": item["name"], "seconds": int(item["seconds"]), "text": duration_text(item["seconds"])}
         for key, item in by_project.items()
@@ -140,7 +154,7 @@ def monthly_worktime(user, year, month):
         "total_seconds": int(total_seconds),
         "total_work_time": duration_text(total_seconds),
         "subtotal": subtotal,
-        "tax": total - subtotal,
+        "tax": tax,
         "total": total,
         "tax_percentage": str(settings.TAX_PERCENTAGE),
     }
