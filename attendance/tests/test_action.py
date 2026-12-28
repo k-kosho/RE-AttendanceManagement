@@ -138,3 +138,18 @@ class AttendanceActionTests(TestCase):
         next_year = timezone.localdate().year + 1
         response = self.client.get(url, {"year": next_year, "month": 1})
         self.assertRedirects(response, url, fetch_redirect_response=False)
+
+    def test_monthly_summary_rejects_invalid_year(self):
+        url = reverse("monthly_summary")
+        self.client.force_login(self.user)
+
+        # 0年と、画面の入力欄の範囲（2000年から）より前の年は、当月の画面に戻す
+        for year in (0, 1999):
+            with self.subTest(year=year):
+                response = self.client.get(url, {"year": year, "month": 5}, follow=True)
+                self.assertRedirects(response, url)
+                self.assertContains(response, "指定した年月の勤務記録がありません。")
+
+        # 範囲の境目の2000年は表示できる
+        response = self.client.get(url, {"year": 2000, "month": 1})
+        self.assertContains(response, "2000年1月 実績")
