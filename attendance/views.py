@@ -39,7 +39,7 @@ def attendance_form(request):
                     submit_attendance(
                         user=request.user,
                         project=data["project"],
-                        content=data["content"],
+                        content=data["work_content"],
                         start_at=data["start_at"],
                         end_at=data["end_at"],
                         submission_key=data["submission_key"],

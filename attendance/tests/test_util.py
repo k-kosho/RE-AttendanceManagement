@@ -9,7 +9,7 @@ from accounts.models import User
 from attendance.forms import AttendanceForm
 from attendance.models import Attendance
 from attendance.services import AttendanceConflict, monthly_worktime, submit_attendance
-from projects.models import Project, RoleAllowance, WageUpgrade
+from projects.models import Project, ProjectAssignment, RoleAllowance, WageUpgrade
 
 
 def local_datetime(year, month, day, hour, minute=0):
@@ -27,19 +27,50 @@ class AttendanceUtilityTests(TestCase):
         )
         self.project1 = Project.objects.create(name="PJ1", hourly_wage=1000, available_to_all=True)
         self.project2 = Project.objects.create(name="PJ2", hourly_wage=2000, available_to_all=True)
+        ProjectAssignment.objects.create(user=self.user, project=self.project1)
+        ProjectAssignment.objects.create(user=self.user, project=self.project2)
+
+    def test_submission_rejects_unassigned_public_or_inactive_projects(self):
+        unassigned_public_project = Project.objects.create(
+            name="Unassigned public PJ",
+            hourly_wage=1000,
+            active=True,
+            available_to_all=True,
+        )
+        inactive_assigned_project = Project.objects.create(
+            name="Inactive assigned PJ",
+            hourly_wage=1000,
+            active=False,
+            available_to_all=False,
+        )
+        ProjectAssignment.objects.create(user=self.user, project=inactive_assigned_project)
+        start = local_datetime(2026, 7, 30, 10)
+        end = local_datetime(2026, 7, 30, 11)
+
+        for project in (unassigned_public_project, inactive_assigned_project):
+            with self.subTest(project=project.name):
+                with self.assertRaises(AttendanceConflict):
+                    submit_attendance(
+                        user=self.user,
+                        project=project,
+                        content="作業",
+                        start_at=start,
+                        end_at=end,
+                        submission_key=uuid4(),
+                    )
 
     def test_form_requires_inputs_and_rejects_invalid_or_24_hour_ranges(self):
         form = AttendanceForm(data={}, user=self.user)
         self.assertFalse(form.is_valid())
         self.assertIn("project", form.errors)
-        self.assertIn("content", form.errors)
+        self.assertIn("work_content", form.errors)
         self.assertIn("start_at", form.errors)
         self.assertIn("end_at", form.errors)
 
         too_long = AttendanceForm(
             data={
                 "project": str(self.project1.pk),
-                "content": "作業",
+                "work_content": "作業",
                 "start_at": "2026-07-30T10:00",
                 "end_at": "2026-07-31T10:00",
                 "submission_key": str(uuid4()),
@@ -52,7 +83,7 @@ class AttendanceUtilityTests(TestCase):
         invalid_datetime = AttendanceForm(
             data={
                 "project": str(self.project1.pk),
-                "content": "作業",
+                "work_content": "作業",
                 "start_at": "invalid",
                 "end_at": "invalid",
                 "submission_key": str(uuid4()),
@@ -100,6 +131,26 @@ class AttendanceUtilityTests(TestCase):
         )
         self.assertEqual(Attendance.objects.count(), 2)
         self.assertEqual(adjacent.start_at, end)
+
+    def test_submission_rejects_overlaps_across_midnight(self):
+        submit_attendance(
+            user=self.user,
+            project=self.project1,
+            content="日付をまたぐ勤怠",
+            start_at=local_datetime(2026, 7, 30, 23, 30),
+            end_at=local_datetime(2026, 7, 31, 0, 30),
+            submission_key=uuid4(),
+        )
+
+        with self.assertRaises(AttendanceConflict):
+            submit_attendance(
+                user=self.user,
+                project=self.project2,
+                content="重複する勤怠",
+                start_at=local_datetime(2026, 7, 31, 0, 15),
+                end_at=local_datetime(2026, 7, 31, 1),
+                submission_key=uuid4(),
+            )
 
     def test_duplicate_submission_key_is_idempotent(self):
         key = uuid4()
