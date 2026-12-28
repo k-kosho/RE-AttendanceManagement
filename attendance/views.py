@@ -76,10 +76,10 @@ def monthly_summary(request):
     try:
         year = int(request.GET.get("year", today.year))
         month = int(request.GET.get("month", today.month))
-        if not 1 <= month <= 12 or (year, month) > (today.year, today.month):
+        if year < 2000 or not 1 <= month <= 12 or (year, month) > (today.year, today.month):
             raise ValueError
     except (TypeError, ValueError):
-        messages.error(request, "対象年月を確認してください。未来月は表示できません")
+        messages.error(request, "指定した年月の勤務記録がありません。")
         return redirect("monthly_summary") if request.GET else redirect("attendance_form")
     return render(
         request,
