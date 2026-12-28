@@ -26,6 +26,10 @@ def restore_invoice_period_dates(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    # Commit the data backfill before the following PostgreSQL schema changes.
+    # Otherwise pending FK trigger events can block ALTER TABLE in this migration.
+    atomic = False
+
     dependencies = [
         ("billing", "0006_add_invoice_period_and_submission_fields"),
     ]
