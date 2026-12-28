@@ -20,8 +20,8 @@
       color: #111;
       background: #fff;
       font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-      font-size: 9pt;
-      line-height: 1.4;
+      font-size: 9.5pt;
+      line-height: 1.5;
     }
 
     .page {
@@ -52,7 +52,7 @@
     }
 
     .doc-title {
-      margin: 0 0 15px;
+      margin: 0 0 20px;
       padding-bottom: 6px;
       border-bottom: 2px solid #111;
       text-align: center;
@@ -70,7 +70,7 @@
     }
 
     .top-grid {
-      margin-bottom: 13px;
+      margin-bottom: 20px;
     }
 
     .client-area {
@@ -78,27 +78,27 @@
     }
 
     .client-name {
-      margin-bottom: 6px;
-      padding-bottom: 4px;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
       border-bottom: 1.5px solid #111;
       font-size: 12pt;
       font-weight: 700;
     }
 
     .greeting {
-      margin: 0 0 8px;
-      font-size: 8.5pt;
+      margin: 0 0 12px;
+      font-size: 9pt;
     }
 
     .meta-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 8.5pt;
+      font-size: 9pt;
     }
 
     .meta-table th,
     .meta-table td {
-      padding: 3px 4px;
+      padding: 5px 4px;
       border-bottom: 1px solid #888;
     }
 
@@ -110,17 +110,17 @@
 
     .issuer-area {
       width: 41%;
-      font-size: 8.5pt;
+      font-size: 9pt;
       line-height: 1.45;
     }
 
     .doc-meta {
-      margin-bottom: 7px;
+      margin-bottom: 10px;
       text-align: right;
     }
 
     .issuer-box {
-      padding: 7px 9px;
+      padding: 9px 11px;
       border: 1px solid #333;
     }
 
@@ -132,8 +132,8 @@
 
     .grand-total-box {
       align-items: baseline;
-      margin-bottom: 12px;
-      padding: 7px 14px;
+      margin-bottom: 18px;
+      padding: 9px 16px;
       border-top: 2px solid #111;
       border-bottom: 2px solid #111;
       background: #f2f2f2;
@@ -153,7 +153,7 @@
 
     .grand-total-note {
       margin-left: 4px;
-      font-size: 8.5pt;
+      font-size: 9pt;
       font-weight: 400;
     }
 
@@ -176,7 +176,7 @@
       background: #222;
       color: #fff;
       text-align: center;
-      font-size: 8.5pt;
+      font-size: 9pt;
       font-weight: 700;
     }
 
@@ -224,7 +224,7 @@
       width: 43%;
       padding: 7px 9px;
       border: 1px solid #333;
-      font-size: 8.5pt;
+      font-size: 9pt;
       line-height: 1.45;
     }
 
@@ -240,7 +240,7 @@
       border: 1.5px solid #111;
       border-collapse: collapse;
       table-layout: fixed;
-      font-size: 8.5pt;
+      font-size: 9pt;
     }
 
     table.total th,
@@ -269,15 +269,15 @@
     }
 
     .remarks {
-      min-height: 44px;
-      padding: 6px 9px;
+      min-height: 128px;
+      padding: 8px 10px;
       border: 1px solid #333;
       break-inside: avoid;
-      font-size: 8pt;
+      font-size: 9pt;
     }
 
     .remarks-title {
-      margin-bottom: 2px;
+      margin-bottom: 4px;
       font-weight: 700;
     }
   </style>
@@ -314,9 +314,6 @@
             <div class="issuer-name">{{ profile.legal_name }}</div>
             〒{{ profile.postal_code }} {{ profile.address|linebreaksbr }}<br>
             {% if profile.phone_number %}TEL: {{ profile.phone_number }}<br>{% endif %}
-            {% if is_invoice and profile.invoice_registration_number %}
-              登録番号: {{ profile.invoice_registration_number }}
-            {% endif %}
           </div>
         </div>
       </div>
@@ -337,23 +334,27 @@
           </tr>
         </thead>
         <tbody>
-          {% for item in summary.line_items %}
+          {% for item in padded_items %}
             <tr>
-              <td>{{ item.name }}</td>
-              <td>{{ item.work_time }}</td>
-              <td class="num">¥{{ item.unit_price|intcomma }}</td>
-              <td class="num">¥{{ item.amount|intcomma }}</td>
-              <td class="num">¥{{ item.amount_with_tax|intcomma }}</td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="5" class="center">対象期間の勤怠はありません</td>
+              {% if item %}
+                <td>{{ item.name }}</td>
+                <td>{{ item.work_time }}</td>
+                <td class="num">¥{{ item.unit_price|intcomma }}</td>
+                <td class="num">¥{{ item.amount|intcomma }}</td>
+                <td class="num">¥{{ item.amount_with_tax|intcomma }}</td>
+              {% elif forloop.first and not summary.line_items %}
+                <td colspan="5" class="center">対象期間の勤怠はありません</td>
+              {% else %}
+                <td>&nbsp;</td>
+                <td>&nbsp;</td>
+                <td>&nbsp;</td>
+                <td>&nbsp;</td>
+                <td>&nbsp;</td>
+              {% endif %}
             </tr>
           {% endfor %}
         </tbody>
       </table>
-      <p class="tax-legend">消費税率：{{ summary.tax_percentage }}%（明細の税込金額は各明細ごとに計算）</p>
-
       <div class="bottom-grid">
         <div class="bank">
           <div class="bank-title">お振込先</div>
@@ -365,11 +366,11 @@
         <table class="total">
           <tbody>
             <tr>
-              <th>小計（税抜）</th>
+              <td>小計（税抜）</td>
               <td class="num">¥{{ summary.subtotal|intcomma }}</td>
             </tr>
             <tr>
-              <th>消費税（{{ summary.tax_percentage }}%）</th>
+              <td>消費税（{{ summary.tax_percentage }}%）</td>
               <td class="num">¥{{ summary.tax|intcomma }}</td>
             </tr>
             <tr class="grand-row">
