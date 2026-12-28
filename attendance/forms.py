@@ -12,7 +12,7 @@ DATETIME_LOCAL_FORMATS = ["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S"]
 
 class AttendanceForm(forms.Form):
     project = forms.ModelChoiceField(label="PJ", queryset=Project.objects.none())
-    content = forms.CharField(label="作業内容", widget=forms.Textarea(attrs={"rows": 3}))
+    work_content = forms.CharField(label="作業内容", widget=forms.Textarea(attrs={"rows": 3}))
     start_at = forms.DateTimeField(
         label="開始時刻",
         input_formats=DATETIME_LOCAL_FORMATS,
@@ -27,13 +27,12 @@ class AttendanceForm(forms.Form):
 
     def __init__(self, *args, user, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
-        allowed = Project.objects.filter(active=True)
         project_field = self.fields["project"]
         assert isinstance(project_field, forms.ModelChoiceField)
-        project_field.queryset = allowed.filter(available_to_all=True) | allowed.filter(users=user)
+        project_field.queryset = Project.objects.filter(active=True, users=user).distinct()
         if instance:
             self.initial.setdefault("project", instance.project_id)
-            self.initial.setdefault("content", instance.work_content)
+            self.initial.setdefault("work_content", instance.work_content)
             if instance.start_at:
                 self.initial.setdefault("start_at", timezone.localtime(instance.start_at))
             if instance.end_at:
@@ -69,7 +68,6 @@ class DraftForm(forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        allowed = Project.objects.filter(active=True)
         project_field = self.fields["project"]
         assert isinstance(project_field, forms.ModelChoiceField)
-        project_field.queryset = (allowed.filter(available_to_all=True) | allowed.filter(users=user)).distinct()
+        project_field.queryset = Project.objects.filter(active=True, users=user).distinct()

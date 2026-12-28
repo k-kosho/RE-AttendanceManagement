@@ -39,13 +39,15 @@ def attendance_form(request):
                     submit_attendance(
                         user=request.user,
                         project=data["project"],
-                        content=data["content"],
+                        content=data["work_content"],
                         start_at=data["start_at"],
                         end_at=data["end_at"],
                         submission_key=data["submission_key"],
                     )
                     AttendanceDraft.objects.filter(user=request.user).delete()
                     messages.success(request, "勤怠を登録しました")
+                    if action == "submit_continue":
+                        return redirect("attendance_form")
                     return redirect("attendance_history")
                 except AttendanceConflict as exc:
                     form.add_error(None, str(exc))
