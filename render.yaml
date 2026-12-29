@@ -54,7 +54,7 @@ services:
       - key: TAX_PERCENTAGE
         value: "10"
       - key: INVOICE_RECIPIENT_NAME
-        value: 晃商インターン
+        value: 株式会社晃商ホールディングス
       - key: SLACK_BOT_TOKEN
         sync: false
       - key: BILL_CHANNEL_ID

@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
+    "django.contrib.humanize",
     "django.contrib.staticfiles",
     "rest_framework",
     "api",
@@ -255,7 +256,7 @@ TAX_PERCENTAGE = os.getenv("TAX_PERCENTAGE", "10")
 SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN", "")
 BILL_CHANNEL_ID = os.getenv("BILL_CHANNEL_ID", "")
 INVOICE_DUE_DAY = int(os.getenv("INVOICE_DUE_DAY", "10"))
-INVOICE_RECIPIENT_NAME = os.getenv("INVOICE_RECIPIENT_NAME", "請求先サンプル")
+INVOICE_RECIPIENT_NAME = os.getenv("INVOICE_RECIPIENT_NAME", "株式会社晃商ホールディングス")
 
 # Keep application logs useful without allowing request data, credentials, or
 # exception messages (which may contain user supplied values) into log output.
