@@ -230,3 +230,26 @@ class AttendanceUtilityTests(TestCase):
         )
         self.assertEqual(summary["total"], 9790)
         self.assertEqual(summary["tax"], 890)
+
+    @override_settings(TAX_PERCENTAGE="10")
+    def test_monthly_summary_rounds_amount_per_project(self):
+        # 時給1000円のPJを2つ用意し、20分ずつ働く
+        self.project2.hourly_wage = 1000
+        self.project2.save()
+        for project, hour in ((self.project1, 9), (self.project2, 10)):
+            Attendance.objects.create(
+                user=self.user,
+                project=project,
+                project_name_snapshot=project.name,
+                work_content="端数の確認",
+                start_at=local_datetime(2026, 7, 15, hour),
+                end_at=local_datetime(2026, 7, 15, hour, 20),
+            )
+
+        summary = monthly_worktime(self.user, 2026, 7)
+
+        # 1000円 × 20分 = 333.33…円。PJごとに四捨五入して333円、税込は366.3円なので366円
+        self.assertEqual([item["amount"] for item in summary["line_items"]], [333, 333])
+        self.assertEqual([item["amount_with_tax"] for item in summary["line_items"]], [366, 366])
+        self.assertEqual(summary["subtotal"], 666)
+        self.assertEqual(summary["total"], 732)
