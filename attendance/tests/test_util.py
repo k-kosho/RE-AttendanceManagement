@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -168,6 +169,17 @@ class AttendanceUtilityTests(TestCase):
 
         self.assertEqual(first.pk, retry.pk)
         self.assertEqual(Attendance.objects.count(), 1)
+
+    def test_wage_upgrade_is_unique_per_user_and_project(self):
+        WageUpgrade.objects.create(user=self.user, project=self.project1, increment=100)
+
+        # 同じユーザーと同じPJの組は、2件目を保存できない
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            WageUpgrade.objects.create(user=self.user, project=self.project1, increment=200)
+
+        # PJが違えば、同じユーザーでも保存できる
+        WageUpgrade.objects.create(user=self.user, project=self.project2, increment=200)
+        self.assertEqual(WageUpgrade.objects.count(), 2)
 
     @override_settings(TAX_PERCENTAGE="10")
     def test_monthly_summary_clips_cross_month_work_and_calculates_rates_allowances_and_tax(self):
